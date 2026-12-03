@@ -1,0 +1,5 @@
+Model,ISOT Acc,ISOT F1,LIAR Acc (cross-dataset),LIAR F1 (cross-dataset)
+Logistic Regression,0.9834,0.9827,0.4647,0.2142
+Naive Bayes,0.9545,0.9523,0.5104,0.4805
+Linear SVM,0.9924,0.9921,0.4812,0.3119
+Random Forest,0.9889,0.9884,0.4448,0.0657
