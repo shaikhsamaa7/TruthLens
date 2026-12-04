@@ -1,2 +1,12 @@
-python-dotenv
+streamlit
+torch
+transformers
+lime
+numpy
+pandas
+scikit-learn
+joblib
 requests
+python-dotenv
+matplotlib
+seaborn
