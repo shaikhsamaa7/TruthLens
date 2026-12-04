@@ -1,297 +1,265 @@
 """
-TruthLens - app.py
-Text box -> style-based prediction (label + confidence), with a dark neon UI.
+TruthLens - combines web evidence, fact-checks, source credibility,
+a writing-style indicator and LIME explanations.
 Run from the project root:  python -m streamlit run app.py
 """
 import os
+import re
+import html
 from pathlib import Path
 
 import streamlit as st
 
-# predictor_bert.py loads the model from the relative path
-# "models/distilbert_fakenews", so always work from the folder this file is in.
 os.chdir(Path(__file__).resolve().parent)
 
+from ui_style import apply_style, render_hero, verdict_card, style_card, note_box
+from factcheck import search_factchecks
+from credibility import check_credibility
+from evidence import gather_evidence
+
 st.set_page_config(page_title="TruthLens", page_icon="🔍", layout="centered")
-
-# =============================================================================
-# LOOK AND FEEL (CSS only - nothing here changes how the model works)
-# =============================================================================
-CSS = """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
-
-:root {
-    --bg1: #0b0720;
-    --bg2: #140b33;
-    --glass: rgba(255, 255, 255, 0.06);
-    --glass-border: rgba(255, 255, 255, 0.14);
-    --violet: #8b5cf6;
-    --cyan: #22d3ee;
-    --pink: #f472b6;
-    --green: #34d399;
-    --red: #fb7185;
-    --text: #ece8ff;
-    --muted: #a59fc4;
-}
-
-html, body, [class*="css"], .stApp, .stMarkdown, button, textarea {
-    font-family: 'Poppins', sans-serif !important;
-    color: var(--text);
-}
-
-/* deep midnight background with soft colour glows */
-.stApp {
-    background:
-        radial-gradient(900px 500px at 12% -5%, rgba(139, 92, 246, 0.28), transparent 60%),
-        radial-gradient(800px 500px at 95% 10%, rgba(34, 211, 238, 0.16), transparent 60%),
-        radial-gradient(700px 500px at 50% 110%, rgba(244, 114, 182, 0.14), transparent 60%),
-        linear-gradient(180deg, var(--bg1), var(--bg2));
-    background-attachment: fixed;
-}
-
-/* hide Streamlit's own menu / footer / header bar */
-#MainMenu, footer, header [data-testid="stToolbar"] { visibility: hidden; }
-header[data-testid="stHeader"] { background: transparent; }
-
-.block-container { padding-top: 2rem; max-width: 760px; }
-
-/* ---------- hero ---------- */
-.tl-hero {
-    text-align: center;
-    padding: 30px 20px 24px;
-    border-radius: 28px;
-    background: var(--glass);
-    border: 1px solid var(--glass-border);
-    box-shadow: 0 0 40px rgba(139, 92, 246, 0.25), inset 0 1px 0 rgba(255,255,255,0.12);
-    backdrop-filter: blur(14px);
-    margin-bottom: 14px;
-}
-.tl-hero .tl-logo {
-    font-size: 54px; line-height: 1;
-    filter: drop-shadow(0 0 14px rgba(34, 211, 238, 0.7));
-}
-.tl-hero h1 {
-    margin: 8px 0 0;
-    font-size: 2.6rem;
-    font-weight: 800;
-    letter-spacing: 1px;
-    background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink));
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-}
-.tl-hero p { margin: 6px 0 0; color: var(--muted); font-weight: 500; }
-
-.tl-chip-wrap { text-align: center; }
-.tl-chip {
-    display: inline-block;
-    margin: 12px auto 8px;
-    padding: 7px 18px;
-    border-radius: 999px;
-    background: rgba(139, 92, 246, 0.12);
-    border: 1px solid rgba(139, 92, 246, 0.55);
-    box-shadow: 0 0 18px rgba(139, 92, 246, 0.25);
-    color: var(--text);
-    font-size: 0.83rem;
-    font-weight: 600;
-}
-
-/* ---------- text box ---------- */
-.stTextArea label p { font-weight: 700; color: var(--text); font-size: 1.02rem; }
-.stTextArea textarea {
-    border-radius: 20px !important;
-    border: 1px solid var(--glass-border) !important;
-    background: rgba(255, 255, 255, 0.05) !important;
-    color: var(--text) !important;
-    padding: 14px !important;
-}
-.stTextArea textarea::placeholder { color: var(--muted) !important; }
-.stTextArea textarea:focus {
-    border-color: var(--cyan) !important;
-    box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.22), 0 0 24px rgba(34, 211, 238, 0.25) !important;
-}
-.stTextArea [data-baseweb="textarea"], .stTextArea [data-baseweb="base-input"] {
-    border-radius: 20px !important;
-    background: transparent !important;
-}
-
-/* ---------- button ---------- */
-.stButton > button {
-    width: 100%;
-    border: none;
-    border-radius: 999px;
-    padding: 0.75rem 1.5rem;
-    font-weight: 700;
-    font-size: 1.05rem;
-    color: #ffffff;
-    background: linear-gradient(90deg, var(--violet), var(--pink), var(--cyan));
-    background-size: 200% 100%;
-    box-shadow: 0 0 24px rgba(139, 92, 246, 0.55);
-    transition: transform 0.15s ease, box-shadow 0.2s ease, background-position 0.5s ease;
-}
-.stButton > button:hover {
-    transform: translateY(-2px);
-    background-position: 100% 0;
-    box-shadow: 0 0 34px rgba(34, 211, 238, 0.6);
-    color: #ffffff;
-    border: none;
-}
-.stButton > button:active { transform: scale(0.98); color: #ffffff; }
-
-/* ---------- result card ---------- */
-.tl-result {
-    margin-top: 18px;
-    padding: 28px 22px 24px;
-    border-radius: 28px;
-    text-align: center;
-    background: var(--glass);
-    backdrop-filter: blur(14px);
-}
-.tl-real {
-    border: 1px solid rgba(52, 211, 153, 0.6);
-    box-shadow: 0 0 40px rgba(52, 211, 153, 0.25), inset 0 0 40px rgba(52, 211, 153, 0.06);
-}
-.tl-fake {
-    border: 1px solid rgba(251, 113, 133, 0.6);
-    box-shadow: 0 0 40px rgba(251, 113, 133, 0.25), inset 0 0 40px rgba(251, 113, 133, 0.06);
-}
-.tl-emoji { font-size: 56px; line-height: 1.1; }
-.tl-real .tl-emoji { filter: drop-shadow(0 0 14px rgba(52, 211, 153, 0.8)); }
-.tl-fake .tl-emoji { filter: drop-shadow(0 0 14px rgba(251, 113, 133, 0.8)); }
-.tl-small { color: var(--muted); font-weight: 500; margin-top: 6px; }
-.tl-verdict { font-size: 2.1rem; font-weight: 800; margin: 2px 0 16px; }
-.tl-real .tl-verdict { color: var(--green); text-shadow: 0 0 18px rgba(52, 211, 153, 0.55); }
-.tl-fake .tl-verdict { color: var(--red); text-shadow: 0 0 18px rgba(251, 113, 133, 0.55); }
-.tl-conf-row {
-    display: flex; justify-content: space-between; align-items: baseline;
-    font-weight: 500; color: var(--muted);
-    margin: 0 4px 8px;
-}
-.tl-conf-row b { color: var(--text); font-size: 1.15rem; font-weight: 700; }
-.tl-bar {
-    height: 14px; border-radius: 999px;
-    background: rgba(255, 255, 255, 0.09);
-    overflow: hidden;
-}
-.tl-fill { height: 100%; border-radius: 999px; }
-.tl-real .tl-fill {
-    background: linear-gradient(90deg, #059669, #34d399, #22d3ee);
-    box-shadow: 0 0 16px rgba(52, 211, 153, 0.8);
-}
-.tl-fake .tl-fill {
-    background: linear-gradient(90deg, #be123c, #fb7185, #f472b6);
-    box-shadow: 0 0 16px rgba(251, 113, 133, 0.8);
-}
-
-.tl-note {
-    margin-top: 16px;
-    padding: 14px 18px;
-    border-radius: 18px;
-    background: var(--glass);
-    border: 1px solid var(--glass-border);
-    border-left: 4px solid var(--violet);
-    color: var(--muted);
-    font-size: 0.9rem;
-    font-weight: 500;
-}
-
-/* ---------- native messages (info / warning / error) ---------- */
-[data-testid="stAlert"] { border-radius: 18px; }
-</style>
-"""
-
-HERO_HTML = (
-    '<div class="tl-hero">'
-    '<div class="tl-logo">🔍</div>'
-    "<h1>TruthLens</h1>"
-    "<p>Peek behind the headline ✨</p>"
-    "</div>"
-    '<div class="tl-chip-wrap">'
-    '<span class="tl-chip">💡 A fake-news <i>style</i> detector - NOT a fact checker</span>'
-    "</div>"
-)
-
-
-def result_card(label, confidence):
-    """Build the glowing result card (HTML on ONE line so Markdown keeps it as HTML)."""
-    pct = min(max(confidence, 0.0), 1.0) * 100
-    if label == "REAL":
-        theme, emoji = "real", "🌿"
-    else:
-        theme, emoji = "fake", "🚩"
-    return (
-        f'<div class="tl-result tl-{theme}">'
-        f'<div class="tl-emoji">{emoji}</div>'
-        '<div class="tl-small">Writing style looks like</div>'
-        f'<div class="tl-verdict">{label} news</div>'
-        '<div class="tl-conf-row"><span>Model confidence</span>'
-        f"<b>{pct:.1f}%</b></div>"
-        f'<div class="tl-bar"><div class="tl-fill" style="width:{pct:.1f}%"></div></div>'
-        "</div>"
-    )
-
-
-NOTE_HTML = (
-    '<div class="tl-note">🧸 This only says whether the <i>writing style</i> '
-    "resembles the fake or real articles the model was trained on. "
-    "It does not check whether the claims are true.</div>"
-)
-
-st.markdown(CSS, unsafe_allow_html=True)
+apply_style()
 
 
 @st.cache_resource(show_spinner="Loading the model (first run only)...")
 def load_model():
-    """Import Person A's predictor once. The model loads on import."""
     from predictor_bert import predict, predict_proba
     return predict, predict_proba
 
 
-st.markdown(HERO_HTML, unsafe_allow_html=True)
+FALSE_WORDS = ("false", "fake", "pants on fire", "misleading", "incorrect",
+               "satire", "fabricated", "scam", "hoax", "not true")
+TRUE_WORDS = ("true", "correct", "accurate", "legit")
 
-# ---- Load the model, or explain clearly why we can't -----------------------
+
+def classify_rating(rating):
+    r = (rating or "").lower()
+    if any(w in r for w in FALSE_WORDS):
+        return "FALSE"
+    if any(w in r for w in TRUE_WORDS):
+        return "TRUE"
+    return "MIXED"
+
+
+def clean_text(text):
+    """Fix glued camel/PascalCase tokens like 'CrisisSpiceJet' and collapse whitespace."""
+    fixed = re.sub(r"([a-z])([A-Z])", r"\1 \2", text or "")
+    return re.sub(r"\s+", " ", fixed).strip()
+
+
+def first_claim(text):
+    """Extract the headline or first sentence, capped cleanly for search & NLI."""
+    lines = [ln.strip() for ln in (text or "").strip().splitlines() if ln.strip()]
+    first = lines[0] if lines else ""
+    first = re.split(r"(?<=[.!?])\s+", first)[0] if first else ""
+    return clean_text(first)[:160]
+
+
+def lime_highlight(text, predict_proba):
+    """Return (highlighted_html, top_words). Positive weight = pushes toward FAKE."""
+    from lime.lime_text import LimeTextExplainer
+    exp = LimeTextExplainer(class_names=["FAKE", "REAL"]).explain_instance(
+        text, predict_proba, num_features=12, num_samples=200, labels=(0,)
+    )
+    weights = dict(exp.as_list(label=0))
+    top = sorted(weights.items(), key=lambda kv: -abs(kv[1]))[:8]
+    biggest = max((abs(w) for w in weights.values()), default=1) or 1
+    parts = []
+    for tok in re.split(r"(\W+)", text):
+        w = weights.get(tok)
+        if w is None:
+            parts.append(html.escape(tok))
+            continue
+        alpha = 0.28 + 0.55 * abs(w) / biggest
+        colour = f"rgba(251,113,133,{alpha:.2f})" if w > 0 else f"rgba(52,211,153,{alpha:.2f})"
+        parts.append(
+            f'<span style="background:{colour};padding:2px 5px;border-radius:6px">'
+            f"{html.escape(tok)}</span>"
+        )
+    return "".join(parts), top
+
+
+def combine(fc_results, evidence, recent_only=False):
+    """Verdict from fact-checks first, then web corroboration. Style never decides."""
+    ratings = [classify_rating(r.get("rating", "")) for r in (fc_results or [])]
+    if "FALSE" in ratings and "TRUE" not in ratings:
+        return "LIKELY FALSE", "Fact-checkers have rated this claim false or misleading."
+    if "TRUE" in ratings and "FALSE" not in ratings:
+        return "LIKELY TRUE", "Fact-checkers have rated this claim true."
+    if ratings:
+        return "MIXED / DISPUTED", "Fact-checkers gave mixed or conflicting ratings."
+
+    def is_high(cred_val):
+        return str(cred_val).upper() == "HIGH"
+
+    def is_not_low(cred_val):
+        return str(cred_val).upper() != "LOW"
+
+    sup = {e["domain"] for e in evidence if e.get("stance") == "supports" and is_not_low(e.get("cred"))}
+    sup_high = {e["domain"] for e in evidence if e.get("stance") == "supports" and is_high(e.get("cred"))}
+    con = {e["domain"] for e in evidence if e.get("stance") == "contradicts" and is_not_low(e.get("cred"))}
+    con_high = {e["domain"] for e in evidence if e.get("stance") == "contradicts" and is_high(e.get("cred"))}
+
+    if len(con_high) >= 2 and len(con) > len(sup):
+        return "LIKELY FALSE", f"Strongly contradicted by {len(con_high)} reliable sources."
+
+    if sup_high and len(sup) >= 2:
+        return "LIKELY TRUE", f"Widely reported by {len(sup)} independent sources, including a reliable one."
+
+    if recent_only and sup_high:
+        return "PARTIALLY CORROBORATED", (
+            f"Reported by {', '.join(sorted(sup_high))}, though fewer than two "
+            "independent outlets matched in recent results."
+        )
+
+    return "UNVERIFIED", "Not enough reliable corroborating coverage was found."
+
+
+# ---------------------------------------------------------------- UI
+render_hero()
+
 try:
     predict, predict_proba = load_model()
 except Exception as err:
-    st.error(
-        "The model could not be loaded. Make sure the folder "
-        "`models/distilbert_fakenews/` is inside the project folder "
-        "(next to app.py), then restart the app."
-    )
+    st.error("The model could not be loaded. Put `models/distilbert_fakenews/` "
+             "next to app.py and restart.")
     with st.expander("Technical details"):
         st.code(f"{type(err).__name__}: {err}")
     st.stop()
 
-# ---- Input -----------------------------------------------------------------
+st.markdown(
+    note_box("💡 <b>Tip:</b> Put the headline on the first line (or leave a blank line before the body) for best search accuracy."),
+    unsafe_allow_html=True,
+)
+st.write("")
+
 text = st.text_area(
     "📝 Paste a news article or headline",
-    height=220,
-    placeholder="Paste the news text here...",
+    height=210,
+    placeholder="Paste headline on line 1, then optional article body...",
 )
-analyze = st.button("✨ Analyze", type="primary")
+url = st.text_input("🔗 Source URL (optional)", placeholder="https://example.com/article")
 
-# ---- Result ----------------------------------------------------------------
-if analyze:
-    clean = text.strip()
-    n_words = len(clean.split())
+col_opt1, col_opt2 = st.columns(2)
+with col_opt1:
+    recent_only = st.checkbox("Prioritize recent / breaking news", value=False)
+with col_opt2:
+    show_scores = st.checkbox("Show similarity & NLI scores (demo)", value=False)
+
+if st.button("✨ Analyze", type="primary"):
+    clean = clean_text(text)
+    claim = first_claim(text)
 
     if not clean:
         st.warning("Please paste some text first.")
+        st.stop()
+
+    if len(clean.split()) < 15:
+        st.info("Very short text: the style indicator will be unreliable.")
+    if len(clean.split()) > 100:
+        st.info("The style model reads only roughly the first 100 words.")
+
+    with st.spinner("Analysing and searching the web..."):
+        pred = predict(clean)
+        fc = search_factchecks(claim)
+        cred = check_credibility(url)
+        try:
+            evidence = gather_evidence(claim, recent_only=recent_only)
+        except TypeError:
+            evidence = gather_evidence(claim)
+
+    # 1. Writing-style indicator (1st) + LIME
+    st.markdown(style_card(pred["label"], pred["confidence"]), unsafe_allow_html=True)
+
+    with st.spinner("Computing word highlights..."):
+        words100 = " ".join(clean.split()[:100])
+        highlighted, top = lime_highlight(words100, predict_proba)
+
+    st.markdown(
+        f'<div class="tl-card">'
+        f'<div class="tl-card-title">🔎 Word-Level Style Influence (LIME)</div>'
+        f'<div class="tl-lime-box">{highlighted}</div>'
+        f'<div style="color:var(--muted);font-size:0.84rem;margin-top:10px">'
+        f'Pink/red highlights pushed the style score toward <b>FAKE</b>; green highlights pushed toward <b>REAL</b>.'
+        f'</div></div>',
+        unsafe_allow_html=True,
+    )
+
+    # 2. Web evidence (2nd)
+    labels = {
+        "supports": "✅ Reports the same story",
+        "contradicts": "❌ Strongly contradicts",
+        "unrelated": "➖ Not about this claim",
+        "unclear": "➖ Unclear match",
+    }
+    if not evidence:
+        ev_body = '<div style="color:var(--muted)">No web results found, or search is unavailable.</div>'
     else:
-        if n_words < 15:
-            st.info("Very short text: the prediction will be unreliable.")
-        if n_words > 100:
-            st.info(
-                "The model only reads roughly the first 100 words, "
-                "so the rest of the text is ignored."
+        ev_items = []
+        for e in evidence:
+            stance = e.get("stance", "unclear")
+            extra = ""
+            if show_scores:
+                sim_val = html.escape(str(e.get("similarity", "n/a")))
+                contra_val = html.escape(str(e.get("contradiction", "n/a")))
+                extra = f' <span style="color:var(--muted)"><i>(sim: {sim_val}, contra: {contra_val})</i></span>'
+            title = html.escape(str(e.get("title") or e.get("url") or "Link"))
+            link = html.escape(str(e.get("url") or "#"), quote=True)
+            domain = html.escape(str(e.get("domain", "unknown")))
+            cred_lbl = html.escape(str(e.get("cred", "unknown")).title())
+            ev_items.append(
+                f'<div class="tl-item">{labels.get(stance, "➖")} · <b>{domain}</b> '
+                f'({cred_lbl}): <a href="{link}" target="_blank">{title}</a>{extra}</div>'
             )
+        ev_body = "".join(ev_items)
 
-        with st.spinner("Analysing..."):
-            result = predict(clean)
+    st.markdown(
+        f'<div class="tl-card"><div class="tl-card-title">2. 🌐 Web Evidence</div>{ev_body}</div>',
+        unsafe_allow_html=True,
+    )
 
-        label = result["label"]            # "REAL" or "FAKE"
-        confidence = result["confidence"]  # 0 to 1
+    # 3. Source credibility (3rd)
+    if cred is None:
+        cred_body = '<div style="color:var(--muted)">No URL given.</div>'
+    else:
+        c_dom = html.escape(str(cred.get("domain", "")))
+        c_rat = html.escape(str(cred.get("rating", "")))
+        c_note = html.escape(str(cred.get("note", "")))
+        cred_body = f'<div><b>{c_dom}</b>: {c_rat}. <span style="color:var(--muted)">{c_note}</span></div>'
 
-        st.markdown(result_card(label, confidence), unsafe_allow_html=True)
-        st.markdown(NOTE_HTML, unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="tl-card"><div class="tl-card-title">3. 🛡️ Source Credibility</div>{cred_body}</div>',
+        unsafe_allow_html=True,
+    )
+
+    # 4. Fact-check results — ONLY show when matching fact-checks exist
+    fc_results = fc.get("results") or []
+    if fc_results:
+        fc_items = []
+        for r in fc_results:
+            rating = html.escape(str(r.get("rating") or "No rating"))
+            pub = html.escape(str(r.get("publisher") or "Unknown"))
+            r_title = html.escape(str(r.get("title") or r.get("url") or "Link"))
+            r_url = html.escape(str(r.get("url") or "#"), quote=True)
+            fc_items.append(
+                f'<div class="tl-item">• <b>{rating}</b> by {pub}: '
+                f'<a href="{r_url}" target="_blank">{r_title}</a></div>'
+            )
+        st.markdown(
+            f'<div class="tl-card"><div class="tl-card-title">4. Fact-Check Results</div>{"".join(fc_items)}</div>',
+            unsafe_allow_html=True,
+        )
+
+    # 5. Evidence & Fact-Check Verdict — ONLY show when verified / corroborated / disputed (hide when UNVERIFIED)
+    verdict, why = combine(fc_results, evidence, recent_only=recent_only)
+    if verdict != "UNVERIFIED":
+        st.markdown(verdict_card(html.escape(verdict), html.escape(why)), unsafe_allow_html=True)
+
+    st.markdown(
+        note_box(
+            "🧸 <b>Limitations:</b> The style model scored 95–99% on ISOT but only about 54% "
+            "on LIAR short claims, and it does not affect the evidence verdict. Several outlets "
+            "repeating a claim is not proof that it is true."
+        ),
+        unsafe_allow_html=True,
+    )
