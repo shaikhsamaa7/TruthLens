@@ -4,7 +4,6 @@ Uses the shared interface from predictor_bert.py (DistilBERT) and falls back
 to predictor.py (Logistic Regression) if the BERT model folder is missing.
 """
 import html
-import importlib
 import re
 import textwrap
 
@@ -25,24 +24,6 @@ except Exception:
     check_credibility = None
     get_domain = lambda u: u
 
-
-def _load_evidence_fn():
-    """Finds your web-evidence function. If yours has another name, replace this
-    whole call with:  from factcheck import your_function as get_evidence"""
-    for mod in ("evidence", "factcheck"):
-        try:
-            m = importlib.import_module(mod)
-        except Exception:
-            continue
-        for name in ("get_evidence", "find_evidence", "search_evidence", "fetch_evidence",
-                     "check_claim", "fact_check", "search_claims", "verify_claim", "lookup"):
-            fn = getattr(m, name, None)
-            if callable(fn):
-                return fn, f"{mod}.{name}"
-    return None, ""
-
-
-get_evidence, EVIDENCE_NAME = _load_evidence_fn()
 
 # ISOT accuracy, LIAR (unseen data) accuracy - from our own evaluation
 STATS = {"DistilBERT": ("99.65%", "54.2%"),
@@ -316,57 +297,65 @@ def one_line(x, n=240):
     return x if len(x) <= n else x[:n].rstrip() + "..."
 
 
-# ---------- web evidence: accept whatever shape your function returns ----------
-def _first(item, keys):
-    for k in keys:
-        v = item.get(k) if isinstance(item, dict) else getattr(item, k, None)
-        if v not in (None, "", []):
-            return v
-    return ""
-
-
+# ---------- connecting evidence.py and factcheck.py ----------
 def stance_of(raw):
+    """evidence.py gives 'supports' / 'contradicts' / 'unclear'."""
     r = str(raw or "").lower()
-    if any(k in r for k in ("mixed", "partly", "half", "unclear", "neutral", "unproven",
-                            "unverified", "mention", "related")):
-        return "UNCLEAR"
-    if any(k in r for k in ("contradict", "refute", "disput", "false", "debunk", "against",
-                            "not support", "incorrect", "fake")):
+    if "contradict" in r:
         return "CONTRADICTS"
-    if any(k in r for k in ("support", "confirm", "true", "agree", "verif", "correct", "real")):
+    if "support" in r:
         return "SUPPORTS"
     return "UNCLEAR"
 
 
-def normalize_evidence(raw):
-    if isinstance(raw, dict):
-        for k in ("results", "evidence", "claims", "items", "articles", "sources"):
-            if isinstance(raw.get(k), list):
-                raw = raw[k]
-                break
-        else:
-            raw = [raw]
+def rating_stance(rating):
+    """Turns a fact-checker's rating ('False', 'Half true'...) into a colour."""
+    r = str(rating or "").lower()
+    if any(k in r for k in ("mixed", "mixture", "partly", "half", "unproven", "unclear",
+                            "context", "outdated", "unverified")):
+        return "UNCLEAR"
+    if any(k in r for k in ("false", "fake", "not true", "incorrect", "hoax", "misleading", "pants",
+                            "fabricat", "scam", "satire", "no evidence", "wrong", "unsupported")):
+        return "CONTRADICTS"
+    if any(k in r for k in ("true", "correct", "accurate")):
+        return "SUPPORTS"
+    return "UNCLEAR"
+
+
+def normalize_news(raw):
     items = []
-    for it in list(raw or []):
-        if not (isinstance(it, dict) or hasattr(it, "__dict__")):
-            continue
-        url = safe_url(_first(it, ("url", "link", "href")))
-        domain = get_domain(url) if url else ""
+    for it in raw or []:
+        url = safe_url(it.get("url"))
+        cred = str(it.get("cred") or "").upper()
         items.append({
             "url": url,
-            "title": one_line(_first(it, ("title", "name", "headline")) or url or "Untitled source", 160),
-            "source": one_line(_first(it, ("source", "publisher", "site", "domain")) or domain, 60),
-            "stance": stance_of(_first(it, ("stance", "verdict", "label", "relation",
-                                            "relationship", "rating", "textualRating"))),
-            "snippet": one_line(_first(it, ("snippet", "summary", "description", "text",
-                                            "reason", "explanation", "body"))),
-            "trust": (check_credibility(url) or {}).get("rating", "") if (url and check_credibility) else "",
+            "title": one_line(it.get("title") or url or "Untitled source", 160),
+            "source": one_line(it.get("domain") or (get_domain(url) if url else ""), 60),
+            "stance": stance_of(it.get("stance")),
+            "snippet": one_line(it.get("snippet")),
+            "trust": cred if cred in ("HIGH", "LOW") else "",
+            "sim": it.get("similarity"),
         })
     return items
 
 
-def run_checks(text, url, use_lime, n_words, n_samples, use_evidence):
-    """Runs the three checks and returns one dict that is kept in session_state."""
+def normalize_factchecks(raw):
+    items = []
+    for it in raw or []:
+        items.append({
+            "url": safe_url(it.get("url")),
+            "title": one_line(it.get("title") or "Fact-check", 160),
+            "publisher": one_line(it.get("publisher") or "Fact-checker", 60),
+            "rating": one_line(it.get("rating") or "No rating", 40),
+            "claim": one_line(it.get("claim"), 200),
+            "claimant": one_line(it.get("claimant"), 60),
+            "stance": rating_stance(it.get("rating")),
+        })
+    return items
+
+
+def run_checks(text, url, use_lime, n_words, n_samples, use_evidence, recent_only):
+    """Runs the checks and returns one dict that is kept in session_state."""
     out = {"text": text, "url": url}
     with st.spinner("Reading the wording..."):
         res = predict(text)
@@ -381,17 +370,40 @@ def run_checks(text, url, use_lime, n_words, n_samples, use_evidence):
         # LIME explains class 1 (REAL): positive weight = pushes toward REAL
         out["lime"] = exp.as_list()
 
-    out["evidence"] = {"status": "off", "items": [], "error": ""}
+    out["news"] = {"status": "off", "items": [], "error": ""}
+    out["fc"] = {"status": "off", "items": [], "error": ""}
     if use_evidence:
-        if get_evidence is None:
-            out["evidence"]["status"] = "missing"
+        # news coverage (evidence.py loads two small models the first time)
+        try:
+            with st.spinner("Loading the evidence models (the first time takes a minute)..."):
+                import evidence
+        except Exception as e:
+            out["news"] = {"status": "missing", "items": [], "error": repr(e)}
         else:
-            with st.spinner("Searching the web for evidence..."):
+            try:
+                with st.spinner("Searching the news..."):
+                    items = normalize_news(evidence.gather_evidence(text, recent_only=recent_only))
+                out["news"] = {"status": "ok", "items": items, "error": ""}
+            except Exception as e:
+                out["news"] = {"status": "error", "items": [], "error": repr(e)}
+        # published fact-checks (Google Fact Check Tools)
+        try:
+            import factcheck
+        except Exception as e:
+            out["fc"] = {"status": "missing", "items": [], "error": repr(e)}
+        else:
+            with st.spinner("Looking for published fact-checks..."):
                 try:
-                    out["evidence"] = {"status": "ok", "items": normalize_evidence(get_evidence(text)),
-                                       "error": ""}
-                except Exception as e:  # network, API key, wrong signature ...
-                    out["evidence"] = {"status": "error", "items": [], "error": repr(e)}
+                    resp = factcheck.search_factchecks(text)
+                    if resp.get("error"):
+                        key_missing = "key" in str(resp["error"]).lower() and "not set" in str(resp["error"]).lower()
+                        out["fc"] = {"status": "nokey" if key_missing else "error", "items": [],
+                                     "error": str(resp["error"])}
+                    else:
+                        out["fc"] = {"status": "ok", "items": normalize_factchecks(resp.get("results")),
+                                     "error": ""}
+                except Exception as e:
+                    out["fc"] = {"status": "error", "items": [], "error": repr(e)}
 
     out["cred"] = check_credibility(url) if (url and check_credibility) else None
     return out
@@ -401,22 +413,22 @@ def run_checks(text, url, use_lime, n_words, n_samples, use_evidence):
 def render_signals(r):
     label, pct = r["label"], round(r["conf"] * 100)
     w_cls = "bad" if label == "FAKE" else "good"
-    ev = r["evidence"]
-    if ev["status"] == "ok":
-        n = {k: sum(i["stance"] == k for i in ev["items"]) for k in ("SUPPORTS", "CONTRADICTS", "UNCLEAR")}
-        if ev["items"]:
-            e_val, e_cls = f'{n["SUPPORTS"]} for, {n["CONTRADICTS"]} against', "mid"
-            if n["SUPPORTS"] > n["CONTRADICTS"]:
-                e_cls = "good"
-            elif n["CONTRADICTS"] > n["SUPPORTS"]:
-                e_cls = "bad"
-            e_sub = f'{len(ev["items"])} sources found'
+    news, fc = r["news"], r["fc"]
+    n_items = news["items"] if news["status"] == "ok" else []
+    f_items = fc["items"] if fc["status"] == "ok" else []
+    if news["status"] == "off":
+        e_val, e_cls, e_sub = "Not checked", "off", "switched off in settings"
+    elif not n_items and not f_items:
+        if news["status"] in ("missing", "error") and fc["status"] in ("missing", "error", "nokey"):
+            e_val, e_cls, e_sub = "Not checked", "off", "the search did not run"
         else:
             e_val, e_cls, e_sub = "No sources", "off", "nothing matched this text"
     else:
-        e_val, e_cls, e_sub = "Not checked", "off", {"off": "switched off in settings",
-                                                       "missing": "evidence module not connected",
-                                                       "error": "the search failed"}[ev["status"]]
+        sup = sum(i["stance"] == "SUPPORTS" for i in n_items + f_items)
+        con = sum(i["stance"] == "CONTRADICTS" for i in n_items + f_items)
+        e_val = f"{sup} for, {con} against"
+        e_cls = "good" if sup > con else "bad" if con > sup else "mid"
+        e_sub = f"{len(n_items)} articles, {len(f_items)} fact-checks"
     c = r["cred"]
     if c:
         s_val = {"HIGH": "Reliable", "LOW": "Unreliable", "UNKNOWN": "Not listed"}[c["rating"]]
@@ -489,32 +501,65 @@ def render_wording(r):
     """)
 
 
+def note_box(text):
+    md(f'<div class="empty">{text}</div>')
+
+
 def render_evidence(r):
-    ev = r["evidence"]
-    if ev["status"] == "off":
-        md('<div class="empty">Web evidence is switched off. Turn it on in the settings and check again.</div>')
+    news, fc = r["news"], r["fc"]
+    if news["status"] == "off":
+        note_box("Web evidence is switched off. Turn it on in the settings and check again.")
         return
-    if ev["status"] == "missing":
-        md('<div class="empty">The evidence code is not connected yet. Put your function in '
-           '<b>factcheck.py</b> (or <b>evidence.py</b>) so that it takes the text and returns a list of '
-           'sources, each with a title, url and stance.</div>')
-        return
-    if ev["status"] == "error":
-        md('<div class="empty">The web search failed, so no evidence is shown. Check your internet '
-           'connection and API key, then check again.</div>')
+
+    # ---- published fact-checks ----
+    md('<div class="section">Published fact-checks</div>')
+    if fc["status"] == "ok" and fc["items"]:
+        md('<div class="legend">Professional fact-checkers have already reviewed a similar claim. '
+           'Read the claim they reviewed, because it may not be exactly your text.</div>')
+        for it in fc["items"]:
+            cls = {"SUPPORTS": "sup", "CONTRADICTS": "con", "UNCLEAR": "unc"}[it["stance"]]
+            title = html.escape(it["title"])
+            link = (f'<a class="ev-title" href="{html.escape(it["url"])}" target="_blank" '
+                    f'rel="noopener noreferrer">{title}</a>' if it["url"] else f'<span class="ev-title">{title}</span>')
+            url_line = f'<div class="ev-url">{html.escape(it["url"])}</div>' if it["url"] else ""
+            by = f' (said by {html.escape(it["claimant"])})' if it["claimant"] else ""
+            claim = f'<p class="ev-snip">Claim reviewed: {html.escape(it["claim"])}{by}</p>' if it["claim"] else ""
+            md(f'<div class="ev {cls}"><div class="ev-top"><span class="stance {cls}">Rated {html.escape(it["rating"])}</span>'
+               f'<span class="trust">{html.escape(it["publisher"])}</span></div>{link}{url_line}{claim}</div>')
+    elif fc["status"] == "ok":
+        note_box("No published fact-check matches this text yet. That alone does not mean the claim is true.")
+    elif fc["status"] == "nokey":
+        note_box("Fact-check lookup needs a GOOGLE_FACTCHECK_API_KEY in your .env file.")
+    else:
+        note_box("The fact-check lookup did not run. Check your internet connection and API key, then try again.")
+        if fc["error"]:
+            with st.expander("Fact-check error details"):
+                st.code(fc["error"])
+
+    # ---- news coverage ----
+    md('<div class="section">News coverage</div>')
+    if news["status"] == "missing":
+        note_box("The evidence models could not load, so the news search did not run. "
+                 "Install the evidence requirements (see the notes) and restart the app.")
         with st.expander("Error details"):
-            st.code(ev["error"])
+            st.code(news["error"])
         return
-    items = ev["items"]
+    if news["status"] == "error":
+        note_box("The news search failed. Check your internet connection and API keys, then check again.")
+        with st.expander("Error details"):
+            st.code(news["error"])
+        return
+    items = news["items"]
     if not items:
-        md('<div class="empty">No matching coverage was found. That alone does not mean the claim is '
-           'false. It may be too new or too local.</div>')
+        note_box("No matching coverage was found. That alone does not mean the claim is false. "
+                 "It may be too new or too local. You can also turn off 'Recent news only' in the settings.")
         return
     names = {"SUPPORTS": ("sup", "Supports"), "CONTRADICTS": ("con", "Contradicts"), "UNCLEAR": ("unc", "Unclear")}
     n = {k: sum(i["stance"] == k for i in items) for k in names}
     md(f"""
-    <div class="section">What the web says</div>
-    <div class="legend">Each stance is judged automatically and can be wrong. Open the links and read them.</div>
+    <div class="legend">Supports means a closely related report that does not contradict the text.
+    Unclear means the topic is too different to compare. Stances are judged automatically and can be wrong,
+    so open the links and read them.</div>
     <div class="evsum">
     <span class="chip r">{n["SUPPORTS"]} support</span>
     <span class="chip f">{n["CONTRADICTS"]} contradict</span>
@@ -542,11 +587,11 @@ def render_evidence(r):
 def render_source(r):
     c = r["cred"]
     if not r["url"]:
-        md('<div class="empty">Paste the link of the article or post above and check again. '
-           'TruthLens will compare its website with a list of reliable and unreliable sources.</div>')
+        note_box("Paste the link of the article or post above and check again. "
+                 "TruthLens will compare its website with a list of reliable and unreliable sources.")
         return
     if not c:
-        md('<div class="empty">That link could not be checked. Make sure it looks like https://example.com/story.</div>')
+        note_box("That link could not be checked. Make sure it looks like https://example.com/story.")
         return
     word = {"HIGH": "Reliable", "LOW": "Unreliable", "UNKNOWN": "Not listed"}[c["rating"]]
     cls = {"HIGH": "good", "LOW": "bad", "UNKNOWN": "mid"}[c["rating"]]
@@ -576,17 +621,17 @@ with st.sidebar:
     md('<div class="side-h">Settings</div>')
     show_lime = st.toggle("Highlight the words that tipped the call", value=True)
     use_evidence = st.toggle("Search the web for evidence", value=True)
+    recent_only = st.toggle("Recent news only (last 14 days)", value=True)
     n_words = st.slider("Words to highlight", 5, 15, 10)
     n_samples = st.select_slider("Explanation depth (higher is slower)",
                                  options=[100, 200, 300, 500], value=200)
     isot, liar = STATS[MODEL]
-    ev_state = EVIDENCE_NAME or "not connected"
     md(f"""
     <div class="facts">
     <p>Model: <strong>{MODEL}</strong></p>
     <p>Accuracy on ISOT news: <strong>{isot}</strong></p>
     <p>Accuracy on unseen LIAR claims: <strong>{liar}</strong></p>
-    <p>Evidence source: <strong>{html.escape(ev_state)}</strong></p>
+    <p>Evidence: <strong>news search + Google Fact Check</strong></p>
     <p>The drop on new data is why you should treat a result as a hint, not a verdict.</p>
     </div>
     """)
@@ -638,7 +683,8 @@ if go:
     if len(text) < 15:
         st.warning("Paste at least a full headline (15 characters or more) so there is something to read.")
     else:
-        r = run_checks(text, st.session_state.url.strip(), show_lime, n_words, n_samples, use_evidence)
+        r = run_checks(text, st.session_state.url.strip(), show_lime, n_words, n_samples,
+                       use_evidence, recent_only)
         st.session_state.result = r
         st.session_state.history.insert(0, (" ".join(text.split())[:55], r["label"], round(r["conf"] * 100)))
         st.session_state.history = st.session_state.history[:6]
