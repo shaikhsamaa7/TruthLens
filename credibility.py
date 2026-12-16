@@ -3,10 +3,10 @@ from urllib.parse import urlparse
 HIGH = {
     "reuters.com", "apnews.com", "bbc.com", "bbc.co.uk", "thehindu.com",
     "pib.gov.in", "nature.com", "who.int", "npr.org", "indianexpress.com",
-    "ndtv.com", "hindustantimes.com", "timesofindia.indiatimes.com",
+    "ndtv.com", "hindustantimes.com", "timesofindia.com" ,"indiatimes.com",
     "indiatoday.in", "theprint.in", "scroll.in", "thewire.in",
     "livelaw.in", "barandbench.com", "theguardian.com", "aljazeera.com",
-    "nytimes.com", "washingtonpost.com",
+    "nytimes.com", "washingtonpost.com","toi.com"
 }
 
 LOW = {
