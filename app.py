@@ -1,8 +1,8 @@
-"""TruthLens - Streamlit front end.
+"""TruthLens - Streamlit front end with the globe/earth hero.
 
-Uses the shared interface from predictor_bert.py (DistilBERT) and falls back
-to predictor.py (Logistic Regression) if the BERT model folder is missing.
-Needs a recent Streamlit (container keys): pip install -U streamlit
+Verdict priority: fact-checks > weighted web evidence > writing style.
+The writing-style model NEVER decides the verdict - it is shown
+separately, collapsed, as a weak signal.
 """
 import html
 import re
@@ -11,6 +11,8 @@ import textwrap
 import streamlit as st
 import streamlit.components.v1 as components
 from lime.lime_text import LimeTextExplainer
+
+from verdict import compute_verdict
 
 try:
     from predictor_bert import predict, predict_proba
@@ -25,8 +27,6 @@ except Exception:
     check_credibility = None
     get_domain = lambda u: u
 
-
-# ISOT accuracy, LIAR (unseen data) accuracy - from our own evaluation
 STATS = {"DistilBERT": ("99.65%", "54.2%"),
          "Logistic Regression": ("98.3%", "46.5%")}
 
@@ -34,7 +34,7 @@ st.set_page_config(page_title="TruthLens", page_icon="🔎", layout="wide",
                    initial_sidebar_state="collapsed")
 
 # ======================================================================
-# HERO (runs inside its own iframe so the video, fonts and scripts work)
+# HERO (unchanged - the globe/earth video hero)
 # ======================================================================
 HERO_HEIGHT = 760
 
@@ -193,7 +193,6 @@ a:focus-visible,button:focus-visible{outline:2px solid #a78bfa;outline-offset:3p
   .hero-inner{transform:translateY(-44%)}
 }
 
-/* entrance sequence */
 html.anim .ln{overflow:hidden;padding-top:.26em;margin-top:-.26em}
 html.anim .ln-i{transform:translateY(100%)}
 html.anim .logo, html.anim .nav-links a, html.anim .nav-actions .btn,
@@ -238,7 +237,6 @@ html.anim.go .ctas .btn-ghost{animation:pillIn .70s var(--e-reveal) .97s both}
 </style>
 
 <script>
-/* A) ENTRANCE - arms synchronously, detaches itself when finished */
 (function(){
   var mq = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   if (mq && mq.matches) return;
@@ -291,7 +289,7 @@ html.anim.go .ctas .btn-ghost{animation:pillIn .70s var(--e-reveal) .97s both}
     <a class="logo" href="#" data-go=".st-key-app">TruthLens</a>
     <nav class="nav-links" aria-label="Primary">
       <a href="#" data-go="#how">How it works</a>
-      <a href="#" data-go="#how">Wording</a>
+      <a href="#" data-go="#how">Verdict</a>
       <a href="#" data-go="#how">Evidence</a>
       <a href="#" data-go="#how">Sources</a>
       <a href="#" data-go="#limits">Limitations</a>
@@ -305,7 +303,7 @@ html.anim.go .ctas .btn-ghost{animation:pillIn .70s var(--e-reveal) .97s both}
 
   <nav class="menu" id="menu" aria-label="Mobile">
     <a href="#" data-go="#how">How it works</a>
-    <a href="#" data-go="#how">Wording</a>
+    <a href="#" data-go="#how">Verdict</a>
     <a href="#" data-go="#how">Evidence</a>
     <a href="#" data-go="#how">Sources</a>
     <a href="#" data-go="#limits">Limitations</a>
@@ -317,9 +315,9 @@ html.anim.go .ctas .btn-ghost{animation:pillIn .70s var(--e-reveal) .97s both}
   <div class="hero-inner">
     <h1><span class="ln"><span class="ln-i">Check before</span></span>
         <span class="ln"><span class="ln-i">you forward</span></span></h1>
-    <p class="sub">Paste a headline or a forwarded message. TruthLens reads the wording,<br>
-      searches the web for coverage and checks the source,<br>
-      so you can weigh every signal before you share.</p>
+    <p class="sub">Paste a headline or a forwarded message. TruthLens checks fact-checkers<br>
+      and independent web coverage first, and only says "true" or "false"<br>
+      when the evidence actually backs it up.</p>
     <div class="ctas">
       <a class="btn btn-lg btn-primary" href="#" data-go=".st-key-app">Check a claim <!--ARW--></a>
       <a class="btn btn-lg btn-ghost" href="#" data-go="#how">How it works <!--ARW--></a>
@@ -328,7 +326,6 @@ html.anim.go .ctas .btn-ghost{animation:pillIn .70s var(--e-reveal) .97s both}
 </main>
 
 <script>
-/* B) BURGER */
 (function(){
   var b = document.getElementById('burger'), m = document.getElementById('menu');
   if (!b || !m) return;
@@ -349,7 +346,6 @@ html.anim.go .ctas .btn-ghost{animation:pillIn .70s var(--e-reveal) .97s both}
 </script>
 
 <script>
-/* SCROLL LINKS - scroll the Streamlit page behind this frame (silently skipped if blocked) */
 (function(){
   function go(sel){
     try{
@@ -367,7 +363,6 @@ html.anim.go .ctas .btn-ghost{animation:pillIn .70s var(--e-reveal) .97s both}
 </script>
 
 <script>
-/* C) BACKGROUND VIDEO - cross-fade at the loop point */
 (function(){
   var A = document.getElementById('bgVideoA'), B = document.getElementById('bgVideoB');
   if (!A || !B) return;
@@ -405,14 +400,14 @@ HERO_HTML = HERO_HTML.replace("<!--ARW-->", ARROW)
 
 
 def show_html(markup, height):
-    if hasattr(st, "iframe"):          # newer Streamlit
+    if hasattr(st, "iframe"):
         st.iframe(markup, height=height)
-    else:                              # older Streamlit
+    else:
         components.html(markup, height=height)
 
 
 # ======================================================================
-# PAGE STYLE (matches the hero: black, one violet accent, hairlines)
+# PAGE STYLE - base styles unchanged, plus new verdict-card / panel styles
 # ======================================================================
 STYLE = """
 <style>
@@ -437,7 +432,6 @@ iframe{ border:0; display:block; width:100%; }
 .st-key-app{ max-width:1040px; margin:0 auto; padding:4rem 1.5rem 3rem; }
 a:focus-visible, button:focus-visible{ outline:2px solid var(--accent); outline-offset:3px; }
 
-/* type */
 .eyebrow{ font-size:.72rem; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); font-weight:600; }
 .h2{ font-size:clamp(1.8rem,3.4vw,2.6rem); font-weight:500; letter-spacing:-.03em; line-height:1.08; margin:.5rem 0 .6rem; }
 .lede{ color:var(--muted); font-weight:300; font-size:1.02rem; line-height:1.7; max-width:58ch; margin:0 0 1rem; }
@@ -447,7 +441,6 @@ a:focus-visible, button:focus-visible{ outline:2px solid var(--accent); outline-
 .legend b{ padding:.05rem .5rem; border-radius:6px; font-weight:500; color:#fff; }
 .legend .f{ background:rgba(255,107,107,.5); } .legend .r{ background:rgba(79,224,166,.45); }
 
-/* inputs */
 .stTextArea div[data-baseweb="textarea"], .stTextInput div[data-baseweb="input"]{
   background:var(--panel)!important; border:1px solid var(--line)!important; border-radius:20px!important;
   transition:border-color .2s, box-shadow .2s;
@@ -462,7 +455,6 @@ a:focus-visible, button:focus-visible{ outline:2px solid var(--accent); outline-
 .stTextInput div[data-baseweb="input"]{ border-radius:16px!important; }
 .stTextArea textarea::placeholder, .stTextInput input::placeholder{ color:#6d6d7a!important; }
 
-/* buttons: ghost by default, white pill for the main action */
 .stButton > button{
   height:auto; border-radius:999px; background:rgba(0,0,0,.78); color:#d9d9d9;
   border:1px solid var(--line); padding:.5rem 1.1rem; font-weight:500; letter-spacing:-.01em;
@@ -476,97 +468,71 @@ button[data-testid="stBaseButton-primary"]{
 button[data-testid="stBaseButton-primary"] p{ color:#050505; font-size:.95rem; }
 button[data-testid="stBaseButton-primary"]:hover{ background:#fff; color:#050505; }
 
-/* settings expander */
 [data-testid="stExpander"]{ border:1px solid var(--line); border-radius:18px; background:var(--panel); }
 [data-testid="stExpander"] summary{ color:var(--ink-2); font-weight:500; }
 
-/* tabs: plain underline */
-.stTabs [data-baseweb="tab-list"]{ gap:1.6rem; border-bottom:1px solid var(--line); margin-top:1rem; }
-.stTabs button[data-baseweb="tab"]{
-  background:none; border:0; padding:.7rem 0; height:auto; color:var(--muted); font-weight:500; border-radius:0;
-}
-.stTabs button[aria-selected="true"]{ color:#fff; }
-.stTabs div[data-baseweb="tab-highlight"]{ background:#fff; height:2px; }
-.stTabs div[data-baseweb="tab-border"]{ background:transparent; }
-
-/* animations */
-@property --num{ syntax:'<integer>'; initial-value:0; inherits:false; }
 @keyframes rise{ from{ opacity:0; transform:translateY(14px);} to{ opacity:1; transform:none;} }
 @keyframes fill{ to{ stroke-dashoffset:var(--off); } }
 @keyframes count{ to{ --num:var(--target); } }
 @keyframes grow{ to{ width:var(--w); } }
-@keyframes slide{ to{ left:var(--pos); } }
+@property --num{ syntax:'<integer>'; initial-value:0; inherits:false; }
 
-/* three signals strip */
-.signals{ display:grid; grid-template-columns:repeat(3,1fr); gap:.8rem; margin-top:1.4rem; animation:rise .5s ease both; }
-.sig{ padding:1.15rem 1.3rem; border-radius:18px; background:var(--panel); border:1px solid var(--line); }
-.sig-h{ font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:600; }
-.sig-h i{ font-style:normal; color:var(--accent); margin-right:.6rem; }
-.sig-v{ font-size:1.7rem; font-weight:600; letter-spacing:-.03em; line-height:1.15; margin:.55rem 0 .15rem; }
-.sig-s{ color:var(--muted); font-size:.88rem; }
-.good{ color:var(--real); } .bad{ color:var(--fake); } .mid{ color:var(--warn); } .off{ color:#70707e; }
-.agree{ margin-top:.8rem; color:var(--muted); font-size:.88rem; }
+/* ---------- THE MAIN VERDICT CARD (shown first, before anything else) ---------- */
+.verdict-card{
+  padding:2.1rem 2.3rem; border-radius:24px; margin-top:0;
+  border:1px solid var(--line); background:var(--panel); animation:rise .5s ease both;
+}
+.verdict-card.true{ border-color:rgba(79,224,166,.45); background:linear-gradient(175deg, rgba(79,224,166,.09), var(--panel) 65%); }
+.verdict-card.false{ border-color:rgba(255,107,107,.45); background:linear-gradient(175deg, rgba(255,107,107,.09), var(--panel) 65%); }
+.verdict-card.mixed{ border-color:rgba(243,201,105,.45); background:linear-gradient(175deg, rgba(243,201,105,.09), var(--panel) 65%); }
+.verdict-card.unverified{ border-color:var(--line-2); }
+.verdict-eyebrow{ font-size:.74rem; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+.verdict-label{ font-size:clamp(1.9rem,3.6vw,2.5rem); font-weight:600; letter-spacing:-.03em; margin:.5rem 0 .6rem; }
+.verdict-card.true .verdict-label{ color:var(--real); }
+.verdict-card.false .verdict-label{ color:var(--fake); }
+.verdict-card.mixed .verdict-label{ color:var(--warn); }
+.verdict-card.unverified .verdict-label{ color:#c9c9d4; }
+.verdict-why{ color:var(--ink-2); font-weight:300; line-height:1.65; margin:0; font-size:1.02rem; max-width:62ch; }
 
-/* wording result */
-.result{ display:grid; grid-template-columns:160px 1fr; gap:2rem; align-items:center; padding:1.8rem 2rem;
-  margin-top:1rem; border-radius:22px; background:var(--panel); border:1px solid var(--line); animation:rise .5s ease both; }
-.dial{ position:relative; width:150px; height:150px; }
+/* ---------- stacked evidence panels ---------- */
+.panel{ padding:1.4rem 1.6rem; border-radius:18px; background:var(--panel); border:1px solid var(--line); margin-top:.9rem; }
+.panel-title{ font-size:.95rem; font-weight:600; color:var(--ink-2); margin-bottom:.8rem; letter-spacing:-.01em; }
+.ev-item, .fc-item{ padding:.8rem 0; border-bottom:1px solid var(--line); font-size:.93rem; line-height:1.6; color:var(--ink-2); }
+.ev-item:last-child, .fc-item:last-child{ border-bottom:none; padding-bottom:0; }
+.ev-item a, .fc-item a{ color:#fff; text-decoration:none; font-weight:600; }
+.ev-item a:hover, .fc-item a:hover{ text-decoration:underline; }
+.tag-sup{ color:var(--real); font-weight:600; } .tag-con{ color:var(--fake); font-weight:600; } .tag-unc{ color:var(--muted); font-weight:600; }
+.trust-tag{ font-size:.8rem; color:var(--muted); }
+.trust-tag.HIGH{ color:var(--real); } .trust-tag.LOW{ color:var(--fake); }
+.empty{ padding:1.1rem 1.3rem; border-radius:14px; border:1px dashed var(--line-2); color:var(--muted);
+  line-height:1.6; font-weight:300; font-size:.92rem; }
+
+/* ---------- source credibility ---------- */
+.src-domain{ color:var(--muted); font-size:.92rem; }
+.src-rating{ font-size:1.9rem; font-weight:500; letter-spacing:-.03em; margin:.3rem 0 .5rem; }
+.src-rating.good{ color:var(--real); } .src-rating.bad{ color:var(--fake); } .src-rating.mid{ color:var(--warn); }
+
+/* ---------- demoted style-model card (inside collapsed expander) ---------- */
+.result{ display:grid; grid-template-columns:140px 1fr; gap:1.6rem; align-items:center; padding:1.4rem 1.6rem;
+  border-radius:18px; background:var(--panel-2); border:1px solid var(--line); }
+.dial{ position:relative; width:120px; height:120px; }
 .dial svg{ transform:rotate(-90deg); }
 .dial circle{ fill:none; stroke-width:8; }
 .dial .trk{ stroke:rgba(255,255,255,.09); }
 .dial .bar{ stroke-linecap:round; stroke-dasharray:339.3; stroke-dashoffset:339.3;
   animation:fill 1.3s .15s cubic-bezier(.16,1,.3,1) forwards; }
 .result.fake .bar{ stroke:var(--fake); } .result.real .bar{ stroke:var(--real); }
-.count{ position:absolute; inset:0; display:grid; place-items:center; font-size:2.1rem; font-weight:600;
+.count{ position:absolute; inset:0; display:grid; place-items:center; font-size:1.7rem; font-weight:600;
   letter-spacing:-.03em; counter-reset:num var(--num); animation:count 1.3s .15s cubic-bezier(.16,1,.3,1) forwards; }
 .count::after{ content:counter(num) "%"; }
-.verdict{ font-size:2.8rem; font-weight:500; line-height:1; letter-spacing:-.035em; }
-.result.fake .verdict{ color:var(--fake); } .result.real .verdict{ color:var(--real); }
-.note{ margin:.5rem 0 1.1rem; color:var(--muted); font-weight:300; }
-.row{ display:flex; justify-content:space-between; font-size:.85rem; color:var(--ink-2); }
-.meter{ height:5px; border-radius:99px; background:rgba(255,255,255,.08); overflow:hidden; margin:.3rem 0 .8rem; }
-.meter i{ display:block; height:100%; width:0; border-radius:99px; animation:grow 1.1s .25s ease-out forwards; }
-.meter .f{ background:var(--fake); } .meter .r{ background:var(--real); }
+.verdict-mini{ font-size:1.8rem; font-weight:500; line-height:1; letter-spacing:-.03em; }
+.result.fake .verdict-mini{ color:var(--fake); } .result.real .verdict-mini{ color:var(--real); }
+.note{ margin:.4rem 0 0; color:var(--muted); font-weight:300; font-size:.92rem; }
 
-/* word highlights */
-.mark{ padding:1.1rem 1.3rem; border-radius:16px; line-height:2.05; font-size:1.02rem;
-  background:var(--panel); border:1px solid var(--line); }
+.mark{ padding:1rem 1.2rem; border-radius:14px; line-height:2; font-size:.98rem;
+  background:var(--panel-2); border:1px solid var(--line); margin-top:.9rem; }
 .mark mark{ color:#fff; border-radius:5px; padding:0 .2em; }
-.chips{ display:flex; flex-wrap:wrap; gap:.45rem; margin-top:.9rem; }
-.chip{ font-size:.82rem; padding:.28rem .8rem; border-radius:999px; border:1px solid var(--line); color:var(--ink-2); }
-.chip.f{ background:rgba(255,107,107,.12); border-color:rgba(255,107,107,.3); }
-.chip.r{ background:rgba(79,224,166,.1); border-color:rgba(79,224,166,.28); }
 
-/* evidence */
-.evsum{ display:flex; gap:.5rem; flex-wrap:wrap; margin:.9rem 0 .4rem; }
-.ev{ padding:1.1rem 1.3rem; border-radius:16px; background:var(--panel); border:1px solid var(--line);
-  box-shadow:inset 3px 0 0 #5c5c68; margin-bottom:.7rem; }
-.ev.sup{ box-shadow:inset 3px 0 0 var(--real); } .ev.con{ box-shadow:inset 3px 0 0 var(--fake); }
-.ev-top{ display:flex; justify-content:space-between; gap:.6rem; flex-wrap:wrap; margin-bottom:.45rem; }
-.stance{ font-size:.74rem; font-weight:600; padding:.15rem .7rem; border-radius:999px; background:rgba(255,255,255,.08); }
-.stance.sup{ background:rgba(79,224,166,.16); color:var(--real); }
-.stance.con{ background:rgba(255,107,107,.16); color:var(--fake); }
-.trust{ font-size:.78rem; color:var(--muted); }
-.trust.HIGH{ color:var(--real); } .trust.LOW{ color:var(--fake); }
-.ev-title{ font-size:1.04rem; font-weight:600; color:#fff!important; text-decoration:none; line-height:1.4; letter-spacing:-.01em; }
-.ev-title:hover{ text-decoration:underline; }
-.ev-url{ font-size:.78rem; color:#6d6d7a; margin:.15rem 0 .4rem; word-break:break-all; }
-.ev-snip{ margin:0; color:var(--muted); font-size:.92rem; line-height:1.65; font-weight:300; }
-.empty{ padding:1.3rem 1.5rem; border-radius:16px; border:1px dashed var(--line-2); color:var(--muted);
-  line-height:1.65; margin-top:.8rem; font-weight:300; }
-
-/* source credibility */
-.srcbox{ padding:1.8rem 2rem; margin-top:1rem; border-radius:22px; background:var(--panel);
-  border:1px solid var(--line); animation:rise .5s ease both; }
-.domain{ color:var(--muted); font-size:.95rem; word-break:break-all; }
-.rating{ font-size:2.8rem; font-weight:500; line-height:1.05; letter-spacing:-.035em; margin:.3rem 0 1.1rem; }
-.scale{ position:relative; height:6px; border-radius:99px; background:linear-gradient(90deg,var(--fake),#5c5c68,var(--real)); }
-.scale .dot{ position:absolute; top:50%; left:50%; width:18px; height:18px; border-radius:50%; background:#fff;
-  border:4px solid #000; transform:translate(-50%,-50%); animation:slide 1s .2s cubic-bezier(.16,1,.3,1) forwards; }
-.scale-lbl{ display:flex; justify-content:space-between; color:var(--muted); font-size:.8rem; margin:.55rem 0 1rem; }
-.srcbox p{ margin:0; color:var(--ink-2); line-height:1.65; font-weight:300; }
-
-/* how it works + limitations */
 .how{ display:grid; grid-template-columns:repeat(3,1fr); gap:2rem; margin-top:1.4rem; }
 .step{ padding-top:1rem; border-top:1px solid var(--line-2); }
 .step i{ font-style:normal; font-size:.78rem; color:var(--accent); font-weight:600; letter-spacing:.1em; }
@@ -577,12 +543,10 @@ button[data-testid="stBaseButton-primary"]:hover{ background:#fff; color:#050505
 .facts{ display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; margin-top:1.1rem; padding-top:1.1rem; border-top:1px solid var(--line); }
 .facts div span{ display:block; font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:600; }
 .facts div b{ display:block; font-size:1.5rem; font-weight:600; letter-spacing:-.03em; margin-top:.25rem; }
-.hist{ font-size:.86rem; color:var(--ink-2); padding:.55rem 0; border-bottom:1px solid var(--line); }
-.hist b.fake{ color:var(--fake); } .hist b.real{ color:var(--real); }
 .foot{ margin:2.4rem 0 .5rem; color:#6d6d7a; font-size:.82rem; line-height:1.6; }
 
 @media (max-width:760px){
-  .signals, .how, .facts{ grid-template-columns:1fr; }
+  .how, .facts{ grid-template-columns:1fr; }
   .result{ grid-template-columns:1fr; justify-items:center; text-align:center; }
   .st-key-app{ padding-top:2.5rem; }
 }
@@ -597,6 +561,11 @@ EXAMPLES = {
     "Wire-style report": "The central bank kept interest rates unchanged on Wednesday, officials said.",
     "Conspiracy claim": "Obama signs secret order to cancel the next election, insiders reveal",
     "Policy news": "Government announces new budget for rural roads and village connectivity.",
+}
+
+VERDICT_CSS_CLASS = {
+    "LIKELY TRUE": "true", "LIKELY FALSE": "false",
+    "MIXED / DISPUTED": "mixed", "UNVERIFIED": "unverified",
 }
 
 
@@ -618,9 +587,7 @@ def one_line(x, n=240):
     return x if len(x) <= n else x[:n].rstrip() + "..."
 
 
-# ---------- connecting evidence.py and factcheck.py ----------
 def stance_of(raw):
-    """evidence.py gives 'supports' / 'contradicts' / 'unclear'."""
     r = str(raw or "").lower()
     if "contradict" in r:
         return "CONTRADICTS"
@@ -630,7 +597,6 @@ def stance_of(raw):
 
 
 def rating_stance(rating):
-    """Turns a fact-checker's rating ('False', 'Half true'...) into a colour."""
     r = str(rating or "").lower()
     if any(k in r for k in ("mixed", "mixture", "partly", "half", "unproven", "unclear",
                             "context", "outdated", "unverified")):
@@ -655,7 +621,6 @@ def normalize_news(raw):
             "stance": stance_of(it.get("stance")),
             "snippet": one_line(it.get("snippet")),
             "trust": cred if cred in ("HIGH", "LOW") else "",
-            "sim": it.get("similarity"),
         })
     return items
 
@@ -675,278 +640,204 @@ def normalize_factchecks(raw):
     return items
 
 
+# ---- cached wrappers so the same claim isn't re-searched/re-billed repeatedly ----
+@st.cache_data(show_spinner=False, ttl=3600)
+def cached_factcheck(claim):
+    import factcheck
+    return factcheck.search_factchecks(claim)
+
+
+@st.cache_data(show_spinner=False, ttl=3600)
+def cached_evidence(claim, recent_only):
+    import evidence
+    return evidence.gather_evidence(claim, recent_only=recent_only)
+
+
 def run_checks(text, url, use_lime, n_words, n_samples, use_evidence, recent_only):
-    """Runs the checks and returns one dict that is kept in session_state."""
     out = {"text": text, "url": url}
-    with st.spinner("Reading the wording..."):
-        res = predict(text)
-    out.update(label=res["label"], conf=res["confidence"],
-               fake_p=res["probs"]["FAKE"], real_p=res["probs"]["REAL"])
+    try:
+        with st.spinner("Reading the wording..."):
+            res = predict(text)
+        out.update(label=res["label"], conf=res["confidence"],
+                   fake_p=res["probs"]["FAKE"], real_p=res["probs"]["REAL"])
+    except Exception as e:
+        out.update(label="UNKNOWN", conf=0.0, fake_p=0.0, real_p=0.0, style_error=repr(e))
 
     out["lime"] = None
-    if use_lime:
-        with st.spinner("Finding the words that mattered..."):
-            exp = LimeTextExplainer(class_names=["FAKE", "REAL"]).explain_instance(
-                text, predict_proba, num_features=n_words, num_samples=n_samples)
-        # LIME explains class 1 (REAL): positive weight = pushes toward REAL
-        out["lime"] = exp.as_list()
+    if use_lime and out["label"] != "UNKNOWN":
+        try:
+            with st.spinner("Finding the words that mattered..."):
+                exp = LimeTextExplainer(class_names=["FAKE", "REAL"]).explain_instance(
+                    text, predict_proba, num_features=n_words, num_samples=n_samples)
+            out["lime"] = exp.as_list()
+        except Exception:
+            out["lime"] = None
 
     out["news"] = {"status": "off", "items": [], "error": ""}
     out["fc"] = {"status": "off", "items": [], "error": ""}
     if use_evidence:
-        # news coverage (evidence.py loads two small models the first time)
         try:
-            with st.spinner("Loading the evidence models (the first time takes a minute)..."):
-                import evidence
+            with st.spinner("Searching the web..."):
+                items = normalize_news(cached_evidence(text, recent_only))
+            out["news"] = {"status": "ok", "items": items, "error": ""}
         except Exception as e:
-            out["news"] = {"status": "missing", "items": [], "error": repr(e)}
-        else:
-            try:
-                with st.spinner("Searching the news..."):
-                    items = normalize_news(evidence.gather_evidence(text, recent_only=recent_only))
-                out["news"] = {"status": "ok", "items": items, "error": ""}
-            except Exception as e:
-                out["news"] = {"status": "error", "items": [], "error": repr(e)}
-        # published fact-checks (Google Fact Check Tools)
-        try:
-            import factcheck
-        except Exception as e:
-            out["fc"] = {"status": "missing", "items": [], "error": repr(e)}
-        else:
-            with st.spinner("Looking for published fact-checks..."):
-                try:
-                    resp = factcheck.search_factchecks(text)
-                    if resp.get("error"):
-                        key_missing = "key" in str(resp["error"]).lower() and "not set" in str(resp["error"]).lower()
-                        out["fc"] = {"status": "nokey" if key_missing else "error", "items": [],
-                                     "error": str(resp["error"])}
-                    else:
-                        out["fc"] = {"status": "ok", "items": normalize_factchecks(resp.get("results")),
-                                     "error": ""}
-                except Exception as e:
-                    out["fc"] = {"status": "error", "items": [], "error": repr(e)}
+            out["news"] = {"status": "error", "items": [], "error": repr(e)}
 
-    out["cred"] = check_credibility(url) if (url and check_credibility) else None
+        try:
+            with st.spinner("Looking for published fact-checks..."):
+                resp = cached_factcheck(text)
+            if resp.get("error"):
+                key_missing = "key" in str(resp["error"]).lower() and "not set" in str(resp["error"]).lower()
+                out["fc"] = {"status": "nokey" if key_missing else "error", "items": [],
+                             "error": str(resp["error"])}
+            else:
+                out["fc"] = {"status": "ok", "items": normalize_factchecks(resp.get("results")), "error": ""}
+        except Exception as e:
+            out["fc"] = {"status": "error", "items": [], "error": repr(e)}
+
+    try:
+        out["cred"] = check_credibility(url) if (url and check_credibility) else None
+    except Exception:
+        out["cred"] = None
     return out
 
 
-# ---------- renderers ----------
-def render_signals(r):
-    label, pct = r["label"], round(r["conf"] * 100)
-    w_cls = "bad" if label == "FAKE" else "good"
-    news, fc = r["news"], r["fc"]
-    n_items = news["items"] if news["status"] == "ok" else []
-    f_items = fc["items"] if fc["status"] == "ok" else []
-    if news["status"] == "off":
-        e_val, e_cls, e_sub = "Not checked", "off", "switched off in settings"
-    elif not n_items and not f_items:
-        if news["status"] in ("missing", "error") and fc["status"] in ("missing", "error", "nokey"):
-            e_val, e_cls, e_sub = "Not checked", "off", "the search did not run"
-        else:
-            e_val, e_cls, e_sub = "No sources", "off", "nothing matched this text"
-    else:
-        sup = sum(i["stance"] == "SUPPORTS" for i in n_items + f_items)
-        con = sum(i["stance"] == "CONTRADICTS" for i in n_items + f_items)
-        e_val = f"{sup} for, {con} against"
-        e_cls = "good" if sup > con else "bad" if con > sup else "mid"
-        e_sub = f"{len(n_items)} articles, {len(f_items)} fact-checks"
-    c = r["cred"]
-    if c:
-        s_val = {"HIGH": "Reliable", "LOW": "Unreliable", "UNKNOWN": "Not listed"}[c["rating"]]
-        s_cls = {"HIGH": "good", "LOW": "bad", "UNKNOWN": "mid"}[c["rating"]]
-        s_sub = html.escape(c["domain"])
-    else:
-        s_val, s_cls, s_sub = "No link", "off", "paste the article link to check"
+# ---------- render: the main verdict (always shown first) ----------
+def render_verdict_card(verdict):
+    cls = VERDICT_CSS_CLASS.get(verdict["label"], "unverified")
     md(f"""
-    <div class="signals">
-    <div class="sig"><div class="sig-h"><i>01</i>Wording</div><div class="sig-v {w_cls}">{label}</div><div class="sig-s">{pct}% confident</div></div>
-    <div class="sig"><div class="sig-h"><i>02</i>Evidence</div><div class="sig-v {e_cls}">{e_val}</div><div class="sig-s">{e_sub}</div></div>
-    <div class="sig"><div class="sig-h"><i>03</i>Source</div><div class="sig-v {s_cls}">{s_val}</div><div class="sig-s">{s_sub}</div></div>
+    <div class="verdict-card {cls}">
+    <div class="verdict-eyebrow">Evidence &amp; fact-check verdict</div>
+    <div class="verdict-label">{html.escape(verdict["label"])}</div>
+    <p class="verdict-why">{html.escape(verdict["why"])}</p>
     </div>
-    <div class="agree">The three checks can disagree. Read each tab before you decide.</div>
     """)
 
 
-def render_wording(r):
+def render_factchecks(fc):
+    md('<div class="panel-title">Published fact-checks</div>')
+    if fc["status"] == "nokey":
+        md('<div class="empty">Fact-check lookup needs a Google Fact Check API key to be configured.</div>')
+        return
+    if fc["status"] == "error":
+        md('<div class="empty">The fact-check lookup did not respond. The verdict above is based on web evidence only.</div>')
+        return
+    items = fc["items"]
+    if not items:
+        md('<div class="empty">No published fact-check matches this claim yet. '
+           'That alone does not mean it is true.</div>')
+        return
+    rows = []
+    tag = {"SUPPORTS": ("tag-sup", "Rated True"), "CONTRADICTS": ("tag-con", "Rated False / Misleading"),
+           "UNCLEAR": ("tag-unc", "Rated Mixed")}
+    for it in items:
+        cls, word = tag[it["stance"]]
+        link = (f'<a href="{html.escape(it["url"])}" target="_blank" rel="noopener noreferrer">'
+                f'{html.escape(it["title"])}</a>' if it["url"] else html.escape(it["title"]))
+        rows.append(f'<div class="fc-item"><span class="{cls}">{word}</span> — '
+                    f'{html.escape(it["publisher"])}: {link}</div>')
+    md("".join(rows))
+
+
+def render_evidence(news):
+    md('<div class="panel-title">Web evidence</div>')
+    if news["status"] == "error":
+        md('<div class="empty">The web search did not respond. Try again in a moment.</div>')
+        return
+    items = news["items"]
+    if not items:
+        md('<div class="empty">No matching web coverage was found. This does not mean the claim is false — '
+           'it may be too new, too local, or not indexed yet.</div>')
+        return
+    icon = {"SUPPORTS": "✅", "CONTRADICTS": "❌", "UNCLEAR": "➖"}
+    trust_word = {"HIGH": "Reliable source", "LOW": "Unreliable source"}
+    rows = []
+    for it in items:
+        link = (f'<a href="{html.escape(it["url"])}" target="_blank" rel="noopener noreferrer">'
+                f'{html.escape(it["title"])}</a>' if it["url"] else html.escape(it["title"]))
+        trust = trust_word.get(it["trust"], "Not in our list")
+        rows.append(f'<div class="ev-item">{icon[it["stance"]]} <b>{html.escape(it["source"])}</b> '
+                    f'<span class="trust-tag {it["trust"]}">({trust})</span> — {link}</div>')
+    md("".join(rows))
+
+
+def render_source(cred, url):
+    md('<div class="panel-title">Source credibility</div>')
+    if not url:
+        md('<div class="empty">Paste the article\'s link above to check its source.</div>')
+        return
+    if not cred:
+        md('<div class="empty">That link could not be checked.</div>')
+        return
+    word = {"HIGH": "Reliable", "LOW": "Unreliable", "UNKNOWN": "Not in our list"}[cred["rating"]]
+    cls = {"HIGH": "good", "LOW": "bad", "UNKNOWN": "mid"}[cred["rating"]]
+    md(f"""
+    <div class="src-domain">{html.escape(cred["domain"])}</div>
+    <div class="src-rating {cls}">{word}</div>
+    <p style="color:var(--ink-2);font-weight:300;line-height:1.6;margin:0">{html.escape(cred["note"])}</p>
+    """)
+
+
+def render_style_signal(r, n_words):
+    if r["label"] == "UNKNOWN":
+        md(f'<div class="empty">The style model could not run: {html.escape(r.get("style_error",""))}</div>')
+        return
     label, conf = r["label"], r["conf"]
-    fake_p, real_p = r["fake_p"], r["real_p"]
     pct, off = round(conf * 100), 339.3 * (1 - conf)
-    if conf < 0.65:
-        note = "Low confidence. The wording is mixed, so treat this as a weak signal."
-    elif label == "FAKE":
-        note = "The wording matches patterns often seen in fake news."
-    else:
-        note = "The wording matches patterns often seen in real news reporting."
+    note = ("Low confidence — the wording is mixed." if conf < 0.65 else
+            f"The wording matches patterns often seen in {label.lower()} news.")
     md(f"""
     <div class="result {label.lower()}">
     <div class="dial">
-    <svg viewBox="0 0 120 120" width="150" height="150">
+    <svg viewBox="0 0 120 120" width="120" height="120">
     <circle class="trk" cx="60" cy="60" r="54"/>
     <circle class="bar" cx="60" cy="60" r="54" style="--off:{off:.1f}"/>
     </svg>
     <div class="count" style="--target:{pct}"></div>
     </div>
-    <div class="read">
-    <div class="verdict">{label}</div>
+    <div>
+    <div class="verdict-mini">{label}</div>
     <p class="note">{note}</p>
-    <div class="row"><span>Fake</span><span>{fake_p:.0%}</span></div>
-    <div class="meter"><i class="f" style="--w:{fake_p * 100:.1f}%"></i></div>
-    <div class="row"><span>Real</span><span>{real_p:.0%}</span></div>
-    <div class="meter"><i class="r" style="--w:{real_p * 100:.1f}%"></i></div>
     </div>
     </div>
     """)
-    if r["lime"] is None:
-        return
-    pairs = r["lime"]
-    weights = {w.lower(): v for w, v in pairs}
-    top = max((abs(v) for v in weights.values()), default=1) or 1
-    parts = []
-    for piece in re.split(r"(\W+)", r["text"]):
-        v = weights.get(piece.lower())
-        if v is None:
-            parts.append(html.escape(piece))
-        else:
-            rgb = "79,224,166" if v > 0 else "255,107,107"
-            parts.append(f'<mark style="background:rgba({rgb},{0.22 + 0.55 * abs(v) / top:.2f})">'
-                         f'{html.escape(piece)}</mark>')
-    body = "".join(parts).replace("\n", "<br>")
-    chips = "".join(
-        f'<span class="chip {"r" if v > 0 else "f"}">{html.escape(w)} {"+" if v > 0 else "-"}{abs(v):.2f}</span>'
-        for w, v in sorted(pairs, key=lambda x: -abs(x[1])))
-    md(f"""
-    <div class="section">Words that tipped the call</div>
-    <div class="legend"><b class="f">red</b> pushes toward fake, <b class="r">green</b> pushes toward real</div>
-    <div class="mark">{body}</div>
-    <div class="chips">{chips}</div>
-    """)
+    if r["lime"]:
+        pairs = r["lime"]
+        weights = {w.lower(): v for w, v in pairs}
+        top = max((abs(v) for v in weights.values()), default=1) or 1
+        words100 = " ".join(r["text"].split()[:100])
+        parts = []
+        for piece in re.split(r"(\W+)", words100):
+            v = weights.get(piece.lower())
+            if v is None:
+                parts.append(html.escape(piece))
+            else:
+                rgb = "79,224,166" if v > 0 else "255,107,107"
+                parts.append(f'<mark style="background:rgba({rgb},{0.22 + 0.55 * abs(v) / top:.2f})">'
+                             f'{html.escape(piece)}</mark>')
+        md(f'<div class="mark">{"".join(parts)}</div>')
+        md('<div class="legend" style="margin-top:.6rem"><b class="f">red</b> pushes toward fake, '
+           '<b class="r">green</b> pushes toward real</div>')
+    isot, liar = STATS[MODEL]
+    md(f'<div class="empty" style="margin-top:.9rem">On our own tests, {MODEL} scored {isot} on news '
+       f'it was trained on, but only {liar} on short claims it had never seen — barely above a coin flip. '
+       f'That is why this score never decides the verdict above.</div>')
 
 
-def note_box(text):
-    md(f'<div class="empty">{text}</div>')
-
-
-def render_evidence(r):
-    news, fc = r["news"], r["fc"]
-    if news["status"] == "off":
-        note_box("Web evidence is switched off. Turn it on in the settings and check again.")
-        return
-
-    # ---- published fact-checks ----
-    md('<div class="section">Published fact-checks</div>')
-    if fc["status"] == "ok" and fc["items"]:
-        md('<div class="legend">Professional fact-checkers have already reviewed a similar claim. '
-           'Read the claim they reviewed, because it may not be exactly your text.</div>')
-        for it in fc["items"]:
-            cls = {"SUPPORTS": "sup", "CONTRADICTS": "con", "UNCLEAR": "unc"}[it["stance"]]
-            title = html.escape(it["title"])
-            link = (f'<a class="ev-title" href="{html.escape(it["url"])}" target="_blank" '
-                    f'rel="noopener noreferrer">{title}</a>' if it["url"] else f'<span class="ev-title">{title}</span>')
-            url_line = f'<div class="ev-url">{html.escape(it["url"])}</div>' if it["url"] else ""
-            by = f' (said by {html.escape(it["claimant"])})' if it["claimant"] else ""
-            claim = f'<p class="ev-snip">Claim reviewed: {html.escape(it["claim"])}{by}</p>' if it["claim"] else ""
-            md(f'<div class="ev {cls}"><div class="ev-top"><span class="stance {cls}">Rated {html.escape(it["rating"])}</span>'
-               f'<span class="trust">{html.escape(it["publisher"])}</span></div>{link}{url_line}{claim}</div>')
-    elif fc["status"] == "ok":
-        note_box("No published fact-check matches this text yet. That alone does not mean the claim is true.")
-    elif fc["status"] == "nokey":
-        note_box("Fact-check lookup needs a GOOGLE_FACTCHECK_API_KEY in your .env file.")
-    else:
-        note_box("The fact-check lookup did not run. Check your internet connection and API key, then try again.")
-        if fc["error"]:
-            with st.expander("Fact-check error details"):
-                st.code(fc["error"])
-
-    # ---- news coverage ----
-    md('<div class="section">News coverage</div>')
-    if news["status"] == "missing":
-        note_box("The evidence models could not load, so the news search did not run. "
-                 "Install the evidence requirements (see the notes) and restart the app.")
-        with st.expander("Error details"):
-            st.code(news["error"])
-        return
-    if news["status"] == "error":
-        note_box("The news search failed. Check your internet connection and API keys, then check again.")
-        with st.expander("Error details"):
-            st.code(news["error"])
-        return
-    items = news["items"]
-    if not items:
-        note_box("No matching coverage was found. That alone does not mean the claim is false. "
-                 "It may be too new or too local. You can also turn off 'Recent news only' in the settings.")
-        return
-    names = {"SUPPORTS": ("sup", "Supports"), "CONTRADICTS": ("con", "Contradicts"), "UNCLEAR": ("unc", "Unclear")}
-    n = {k: sum(i["stance"] == k for i in items) for k in names}
-    md(f"""
-    <div class="legend">Supports means a closely related report that does not contradict the text.
-    Unclear means the topic is too different to compare. Stances are judged automatically and can be wrong,
-    so open the links and read them.</div>
-    <div class="evsum">
-    <span class="chip r">{n["SUPPORTS"]} support</span>
-    <span class="chip f">{n["CONTRADICTS"]} contradict</span>
-    <span class="chip">{n["UNCLEAR"]} unclear</span>
-    </div>
-    """)
-    pick = st.radio("Show", ["All", "Supports", "Contradicts", "Unclear"], horizontal=True,
-                    key="ev_filter", label_visibility="collapsed")
-    trust_txt = {"HIGH": "Reliable source", "LOW": "Unreliable source"}
-    for it in items:
-        cls, word = names[it["stance"]]
-        if pick != "All" and pick != word:
-            continue
-        title = html.escape(it["title"])
-        link = (f'<a class="ev-title" href="{html.escape(it["url"])}" target="_blank" rel="noopener noreferrer">{title}</a>'
-                if it["url"] else f'<span class="ev-title">{title}</span>')
-        url_line = f'<div class="ev-url">{html.escape(it["url"])}</div>' if it["url"] else ""
-        trust = (f'<span class="trust {it["trust"]}">{trust_txt[it["trust"]]}</span>'
-                 if it["trust"] in trust_txt else f'<span class="trust">{html.escape(it["source"])}</span>')
-        snip = f'<p class="ev-snip">{html.escape(it["snippet"])}</p>' if it["snippet"] else ""
-        md(f'<div class="ev {cls}"><div class="ev-top"><span class="stance {cls}">{word}</span>{trust}</div>'
-           f'{link}{url_line}{snip}</div>')
-
-
-def render_source(r):
-    c = r["cred"]
-    if not r["url"]:
-        note_box("Paste the link of the article or post above and check again. "
-                 "TruthLens will compare its website with a list of reliable and unreliable sources.")
-        return
-    if not c:
-        note_box("That link could not be checked. Make sure it looks like https://example.com/story.")
-        return
-    word = {"HIGH": "Reliable", "LOW": "Unreliable", "UNKNOWN": "Not listed"}[c["rating"]]
-    cls = {"HIGH": "good", "LOW": "bad", "UNKNOWN": "mid"}[c["rating"]]
-    pos = {"HIGH": 90, "LOW": 10, "UNKNOWN": 50}[c["rating"]]
-    md(f"""
-    <div class="srcbox">
-    <div class="domain">{html.escape(c["domain"])}</div>
-    <div class="rating {cls}">{word}</div>
-    <div class="scale"><i class="dot" style="--pos:{pos}%"></i></div>
-    <div class="scale-lbl"><span>Unreliable</span><span>Not listed</span><span>Reliable</span></div>
-    <p>{html.escape(c["note"])}</p>
-    </div>
-    """)
-    md('<div class="legend" style="margin-top:.8rem">This is a short hand-made list. Even a reliable '
-       'outlet can publish a mistake, so it is a hint and not a verdict.</div>')
-
-
-# ---------------- state ----------------
-for k, v in (("text", ""), ("url", ""), ("history", []), ("result", None)):
+# ================================ page ================================
+for k, v in (("text", ""), ("url", ""), ("result", None)):
     if k not in st.session_state:
         st.session_state[k] = v
 
 st.markdown(STYLE, unsafe_allow_html=True)
-
-# ---------------- hero ----------------
 show_html(HERO_HTML, HERO_HEIGHT)
 
-# ---------------- app ----------------
 with st.container(key="app"):
     md("""
     <div class="eyebrow">Check a claim</div>
-    <div class="h2">Paste it. See what we find.</div>
-    <p class="lede">Add the article link too if you have it. TruthLens runs three separate checks
-    and shows them side by side, so you can judge for yourself.</p>
+    <div class="h2">Paste it. See what the evidence says.</div>
+    <p class="lede">Add the article link too if you have it. TruthLens checks fact-checkers and
+    independent web coverage first — the verdict below is never decided by writing style alone.</p>
     <p class="hint">Not sure what to paste? Load an example.</p>
     """)
     cols = st.columns(len(EXAMPLES))
@@ -962,9 +853,9 @@ with st.container(key="app"):
     with st.expander("Settings"):
         c1, c2 = st.columns(2)
         with c1:
-            show_lime = st.toggle("Highlight the words that tipped the call", value=True)
+            show_lime = st.toggle("Highlight the words that tipped the style model", value=True)
             use_evidence = st.toggle("Search the web for evidence", value=True)
-            recent_only = st.toggle("Recent news only (last 14 days)", value=True)
+            recent_only = st.toggle("Recent news only (last 14 days)", value=False)
         with c2:
             n_words = st.slider("Words to highlight", 5, 15, 10)
             n_samples = st.select_slider("Explanation depth (higher is slower)",
@@ -975,56 +866,57 @@ with st.container(key="app"):
     if go:
         text = st.session_state.text.strip()
         if len(text) < 15:
-            st.warning("Paste at least a full headline (15 characters or more) so there is something to read.")
+            st.warning("Paste at least a full headline (15 characters or more) so there is something to check.")
         else:
-            r = run_checks(text, st.session_state.url.strip(), show_lime, n_words, n_samples,
-                           use_evidence, recent_only)
-            st.session_state.result = r
-            st.session_state.history.insert(0, (" ".join(text.split())[:55], r["label"], round(r["conf"] * 100)))
-            st.session_state.history = st.session_state.history[:6]
+            st.session_state.result = run_checks(text, st.session_state.url.strip(), show_lime,
+                                                 n_words, n_samples, use_evidence, recent_only)
 
-    # ---------- results (kept on screen when settings change) ----------
     r = st.session_state.result
     if r:
-        render_signals(r)
-        t1, t2, t3 = st.tabs(["Wording check", "Web evidence", "Source check"])
-        with t1:
-            render_wording(r)
-        with t2:
-            render_evidence(r)
-        with t3:
-            render_source(r)
+        verdict = compute_verdict(
+            r["news"]["items"] if r["news"]["status"] == "ok" else [],
+            r["fc"]["items"] if r["fc"]["status"] == "ok" else [],
+        )
+        render_verdict_card(verdict)
+
+        if r["news"]["status"] == "off":
+            md('<div class="empty" style="margin-top:.9rem">Web evidence was switched off for this check. '
+               'Turn it on in Settings for a real verdict.</div>')
+        else:
+            md('<div class="panel">')
+            render_factchecks(r["fc"])
+            md('</div>')
+            md('<div class="panel">')
+            render_evidence(r["news"])
+            md('</div>')
+            md('<div class="panel">')
+            render_source(r["cred"], r["url"])
+            md('</div>')
+
+        with st.expander("🔎 Writing-style signal (weak — not used in the verdict above)"):
+            render_style_signal(r, n_words)
 
     # ---------- how it works + limitations ----------
     isot, liar = STATS[MODEL]
     md(f"""
     <div style="height:3rem"></div>
     <div class="eyebrow">Method</div>
-    <div class="h2" id="how">Three checks, side by side</div>
+    <div class="h2" id="how">Verdict first, evidence always visible</div>
     <div class="how">
-    <div class="step"><i>01</i><b>Wording</b><p>A {MODEL} model scores how much the text reads like the fake or real articles it learned from, and highlights the words that tipped it.</p></div>
-    <div class="step"><i>02</i><b>Evidence</b><p>A web search finds articles and published fact-checks on the same claim, and marks which ones support or contradict it.</p></div>
-    <div class="step"><i>03</i><b>Source</b><p>The link is compared with a short list of reliable and unreliable outlets. It is a hint, not a verdict.</p></div>
+    <div class="step"><i>01</i><b>Fact-checks</b><p>Published fact-checks from professional fact-checking organisations are checked first — they outrank every other signal.</p></div>
+    <div class="step"><i>02</i><b>Web evidence</b><p>If no fact-check exists, we weigh independent web sources by domain credibility — a hoax on five spam sites never counts as "corroborated".</p></div>
+    <div class="step"><i>03</i><b>Writing style</b><p>A {MODEL} model's style score is shown separately and never decides the verdict — see why below.</p></div>
     </div>
     <div class="limits" id="limits">
     <div class="eyebrow">Limitations</div>
-    <p>The wording model learns the style of its training sources, not whether a claim is true.
-    It scores very high on the news it was trained on and much lower on claims it has never seen,
-    so treat its result as a weak hint and read the evidence yourself.</p>
+    <p>When evidence is thin, the verdict says UNVERIFIED rather than guessing. That is not a failure —
+    it means we could not confirm the claim either way, and you should treat it with caution.</p>
     <div class="facts">
-    <div><span>Model</span><b>{MODEL}</b></div>
+    <div><span>Style model</span><b>{MODEL}</b></div>
     <div><span>Accuracy on ISOT news</span><b>{isot}</b></div>
-    <div><span>Accuracy on unseen LIAR claims</span><b>{liar}</b></div>
+    <div><span>Accuracy on unseen claims</span><b>{liar}</b></div>
     </div>
     </div>
-    """)
-
-    if st.session_state.history:
-        md('<div class="section">Recent checks</div>')
-        for snippet, lab, pc in st.session_state.history:
-            md(f'<div class="hist"><b class="{lab.lower()}">{lab}</b> {pc}% - {html.escape(snippet)}</div>')
-
-    md("""
-    <div class="foot">TruthLens detects patterns and gathers evidence. It cannot confirm whether a claim is true,
-    so check important claims with a fact-checking source.</div>
+    <div class="foot">TruthLens gathers evidence and reports what it found. It cannot guarantee a claim
+    is true or false, so always check important claims yourself before you share them.</div>
     """)
