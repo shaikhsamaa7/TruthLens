@@ -2,7 +2,7 @@
 
 Verdict priority: fact-checks > weighted web evidence > writing style.
 The writing-style model NEVER decides the verdict - it is shown
-separately, collapsed, as a weak signal.
+separately, clearly labeled, as a weak signal.
 """
 import html
 import re
@@ -34,7 +34,7 @@ st.set_page_config(page_title="TruthLens", page_icon="🔎", layout="wide",
                    initial_sidebar_state="collapsed")
 
 # ======================================================================
-# HERO (unchanged - the globe/earth video hero)
+# HERO (globe video unchanged; heading now a serif italic)
 # ======================================================================
 HERO_HEIGHT = 760
 
@@ -46,7 +46,7 @@ HERO_HTML = """<!DOCTYPE html>
 <title>TruthLens</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;800&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;800&family=Playfair+Display:ital,wght@1,500;1,600&display=block" rel="stylesheet">
 <style>
 :root{
   --u: min(calc(100vw / 1280), calc(100dvh / 760));
@@ -110,8 +110,9 @@ body{font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI'
 .hero-inner{position:absolute;left:50%;top:50%;
   transform:translate(-50%,-50%) translate(calc(var(--dx) * var(--u)), calc(var(--dy) * var(--u)));
   width:max-content;text-align:center;z-index:2}
-h1{margin:0;font-weight:500;font-size:calc(89 * var(--u));line-height:calc(90 * var(--u));
-  letter-spacing:calc(-1 * var(--u));color:var(--ink)}
+h1{margin:0;font-family:'Playfair Display',Georgia,serif;font-style:italic;font-weight:500;
+  font-size:calc(89 * var(--u));line-height:calc(96 * var(--u));
+  letter-spacing:calc(-0.2 * var(--u));color:var(--ink)}
 .ln{display:block}
 .ln-i{display:block}
 .sub{margin:calc(16.1 * var(--u)) 0 0;font-weight:300;font-size:calc(17.4 * var(--u));
@@ -169,7 +170,7 @@ a:focus-visible,button:focus-visible{outline:2px solid #a78bfa;outline-offset:3p
   .burger{width:42px;height:36px}
   .hero-inner{position:absolute;left:0;right:0;top:50%;width:auto;max-width:none;padding:0 20px;
     transform:translateY(-47%)}
-  h1{font-size:min(74px, calc((100vw - 44px) / 6.9));line-height:1.04;letter-spacing:-.02em}
+  h1{font-size:min(74px, calc((100vw - 44px) / 6.9));line-height:1.08;letter-spacing:-.01em}
   .sub{margin-top:16px;font-size:clamp(15.5px, 4vw, 16.5px);line-height:1.6;letter-spacing:0;
     max-width:42ch;margin-left:auto;margin-right:auto}
   .sub br{display:none}
@@ -407,7 +408,7 @@ def show_html(markup, height):
 
 
 # ======================================================================
-# PAGE STYLE - base styles unchanged, plus new verdict-card / panel styles
+# PAGE STYLE - body font sizes increased, panel order now controlled below
 # ======================================================================
 STYLE = """
 <style>
@@ -432,12 +433,12 @@ iframe{ border:0; display:block; width:100%; }
 .st-key-app{ max-width:1040px; margin:0 auto; padding:4rem 1.5rem 3rem; }
 a:focus-visible, button:focus-visible{ outline:2px solid var(--accent); outline-offset:3px; }
 
-.eyebrow{ font-size:.72rem; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+.eyebrow{ font-size:.74rem; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); font-weight:600; }
 .h2{ font-size:clamp(1.8rem,3.4vw,2.6rem); font-weight:500; letter-spacing:-.03em; line-height:1.08; margin:.5rem 0 .6rem; }
-.lede{ color:var(--muted); font-weight:300; font-size:1.02rem; line-height:1.7; max-width:58ch; margin:0 0 1rem; }
-.hint{ color:var(--muted); font-size:.88rem; margin:.4rem 0 .2rem; }
+.lede{ color:var(--muted); font-weight:300; font-size:1.15rem; line-height:1.75; max-width:58ch; margin:0 0 1rem; }
+.hint{ color:var(--muted); font-size:1rem; margin:.4rem 0 .2rem; }
 .section{ font-size:1.15rem; font-weight:600; letter-spacing:-.02em; margin:1.8rem 0 .3rem; }
-.legend{ color:var(--muted); font-size:.88rem; margin-bottom:.8rem; line-height:1.6; }
+.legend{ color:var(--muted); font-size:1rem; margin-bottom:.8rem; line-height:1.65; }
 .legend b{ padding:.05rem .5rem; border-radius:6px; font-weight:500; color:#fff; }
 .legend .f{ background:rgba(255,107,107,.5); } .legend .r{ background:rgba(79,224,166,.45); }
 
@@ -449,8 +450,8 @@ a:focus-visible, button:focus-visible{ outline:2px solid var(--accent); outline-
   border-color:var(--accent)!important; box-shadow:0 0 0 4px rgba(167,139,250,.16)!important;
 }
 .stTextArea textarea, .stTextInput input{
-  background:transparent!important; color:#fff!important; font-size:1rem!important;
-  line-height:1.6!important; padding:1rem 1.2rem!important; font-weight:400;
+  background:transparent!important; color:#fff!important; font-size:1.1rem!important;
+  line-height:1.65!important; padding:1rem 1.2rem!important; font-weight:400;
 }
 .stTextInput div[data-baseweb="input"]{ border-radius:16px!important; }
 .stTextArea textarea::placeholder, .stTextInput input::placeholder{ color:#6d6d7a!important; }
@@ -460,16 +461,16 @@ a:focus-visible, button:focus-visible{ outline:2px solid var(--accent); outline-
   border:1px solid var(--line); padding:.5rem 1.1rem; font-weight:500; letter-spacing:-.01em;
   transition:background .18s, border-color .18s, color .18s;
 }
-.stButton > button p{ color:inherit; font-size:.86rem; }
+.stButton > button p{ color:inherit; font-size:.95rem; }
 .stButton > button:hover{ border-color:var(--line-2); color:#fff; background:#15151a; }
 button[data-testid="stBaseButton-primary"]{
   background:#fdfdfd; color:#050505; border:0; font-weight:600; padding:.75rem 1.7rem;
 }
-button[data-testid="stBaseButton-primary"] p{ color:#050505; font-size:.95rem; }
+button[data-testid="stBaseButton-primary"] p{ color:#050505; font-size:1.05rem; }
 button[data-testid="stBaseButton-primary"]:hover{ background:#fff; color:#050505; }
 
 [data-testid="stExpander"]{ border:1px solid var(--line); border-radius:18px; background:var(--panel); }
-[data-testid="stExpander"] summary{ color:var(--ink-2); font-weight:500; }
+[data-testid="stExpander"] summary{ color:var(--ink-2); font-weight:500; font-size:1.02rem; }
 
 @keyframes rise{ from{ opacity:0; transform:translateY(14px);} to{ opacity:1; transform:none;} }
 @keyframes fill{ to{ stroke-dashoffset:var(--off); } }
@@ -477,7 +478,7 @@ button[data-testid="stBaseButton-primary"]:hover{ background:#fff; color:#050505
 @keyframes grow{ to{ width:var(--w); } }
 @property --num{ syntax:'<integer>'; initial-value:0; inherits:false; }
 
-/* ---------- THE MAIN VERDICT CARD (shown first, before anything else) ---------- */
+/* ---------- THE MAIN VERDICT CARD (always first) ---------- */
 .verdict-card{
   padding:2.1rem 2.3rem; border-radius:24px; margin-top:0;
   border:1px solid var(--line); background:var(--panel); animation:rise .5s ease both;
@@ -486,35 +487,37 @@ button[data-testid="stBaseButton-primary"]:hover{ background:#fff; color:#050505
 .verdict-card.false{ border-color:rgba(255,107,107,.45); background:linear-gradient(175deg, rgba(255,107,107,.09), var(--panel) 65%); }
 .verdict-card.mixed{ border-color:rgba(243,201,105,.45); background:linear-gradient(175deg, rgba(243,201,105,.09), var(--panel) 65%); }
 .verdict-card.unverified{ border-color:var(--line-2); }
-.verdict-eyebrow{ font-size:.74rem; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+.verdict-eyebrow{ font-size:.76rem; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:600; }
 .verdict-label{ font-size:clamp(1.9rem,3.6vw,2.5rem); font-weight:600; letter-spacing:-.03em; margin:.5rem 0 .6rem; }
 .verdict-card.true .verdict-label{ color:var(--real); }
 .verdict-card.false .verdict-label{ color:var(--fake); }
 .verdict-card.mixed .verdict-label{ color:var(--warn); }
 .verdict-card.unverified .verdict-label{ color:#c9c9d4; }
-.verdict-why{ color:var(--ink-2); font-weight:300; line-height:1.65; margin:0; font-size:1.02rem; max-width:62ch; }
+.verdict-why{ color:var(--ink-2); font-weight:300; line-height:1.7; margin:0; font-size:1.15rem; max-width:62ch; }
 
 /* ---------- stacked evidence panels ---------- */
 .panel{ padding:1.4rem 1.6rem; border-radius:18px; background:var(--panel); border:1px solid var(--line); margin-top:.9rem; }
-.panel-title{ font-size:.95rem; font-weight:600; color:var(--ink-2); margin-bottom:.8rem; letter-spacing:-.01em; }
-.ev-item, .fc-item{ padding:.8rem 0; border-bottom:1px solid var(--line); font-size:.93rem; line-height:1.6; color:var(--ink-2); }
+.panel-title{ font-size:1.05rem; font-weight:600; color:var(--ink-2); margin-bottom:.8rem; letter-spacing:-.01em; }
+.weak-tag{ display:inline-block; margin-left:.6rem; font-size:.74rem; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--muted); font-weight:500; vertical-align:middle; }
+.ev-item, .fc-item{ padding:.8rem 0; border-bottom:1px solid var(--line); font-size:1.05rem; line-height:1.65; color:var(--ink-2); }
 .ev-item:last-child, .fc-item:last-child{ border-bottom:none; padding-bottom:0; }
 .ev-item a, .fc-item a{ color:#fff; text-decoration:none; font-weight:600; }
 .ev-item a:hover, .fc-item a:hover{ text-decoration:underline; }
 .tag-sup{ color:var(--real); font-weight:600; } .tag-con{ color:var(--fake); font-weight:600; } .tag-unc{ color:var(--muted); font-weight:600; }
-.trust-tag{ font-size:.8rem; color:var(--muted); }
+.trust-tag{ font-size:.9rem; color:var(--muted); }
 .trust-tag.HIGH{ color:var(--real); } .trust-tag.LOW{ color:var(--fake); }
 .empty{ padding:1.1rem 1.3rem; border-radius:14px; border:1px dashed var(--line-2); color:var(--muted);
-  line-height:1.6; font-weight:300; font-size:.92rem; }
+  line-height:1.65; font-weight:300; font-size:1.02rem; }
 
 /* ---------- source credibility ---------- */
-.src-domain{ color:var(--muted); font-size:.92rem; }
+.src-domain{ color:var(--muted); font-size:1.02rem; }
 .src-rating{ font-size:1.9rem; font-weight:500; letter-spacing:-.03em; margin:.3rem 0 .5rem; }
 .src-rating.good{ color:var(--real); } .src-rating.bad{ color:var(--fake); } .src-rating.mid{ color:var(--warn); }
 
-/* ---------- demoted style-model card (inside collapsed expander) ---------- */
+/* ---------- writing-style card (always visible, demoted visually not functionally) ---------- */
 .result{ display:grid; grid-template-columns:140px 1fr; gap:1.6rem; align-items:center; padding:1.4rem 1.6rem;
-  border-radius:18px; background:var(--panel-2); border:1px solid var(--line); }
+  border-radius:18px; background:var(--panel-2); border:1px solid var(--line); margin-top:.9rem; }
 .dial{ position:relative; width:120px; height:120px; }
 .dial svg{ transform:rotate(-90deg); }
 .dial circle{ fill:none; stroke-width:8; }
@@ -527,9 +530,9 @@ button[data-testid="stBaseButton-primary"]:hover{ background:#fff; color:#050505
 .count::after{ content:counter(num) "%"; }
 .verdict-mini{ font-size:1.8rem; font-weight:500; line-height:1; letter-spacing:-.03em; }
 .result.fake .verdict-mini{ color:var(--fake); } .result.real .verdict-mini{ color:var(--real); }
-.note{ margin:.4rem 0 0; color:var(--muted); font-weight:300; font-size:.92rem; }
+.note{ margin:.4rem 0 0; color:var(--muted); font-weight:300; font-size:1.02rem; }
 
-.mark{ padding:1rem 1.2rem; border-radius:14px; line-height:2; font-size:.98rem;
+.mark{ padding:1rem 1.2rem; border-radius:14px; line-height:2; font-size:1.05rem;
   background:var(--panel-2); border:1px solid var(--line); margin-top:.9rem; }
 .mark mark{ color:#fff; border-radius:5px; padding:0 .2em; }
 
@@ -537,13 +540,13 @@ button[data-testid="stBaseButton-primary"]:hover{ background:#fff; color:#050505
 .step{ padding-top:1rem; border-top:1px solid var(--line-2); }
 .step i{ font-style:normal; font-size:.78rem; color:var(--accent); font-weight:600; letter-spacing:.1em; }
 .step b{ display:block; font-size:1.2rem; font-weight:600; letter-spacing:-.02em; margin:.5rem 0 .4rem; }
-.step p{ margin:0; color:var(--muted); font-size:.95rem; line-height:1.65; font-weight:300; }
+.step p{ margin:0; color:var(--muted); font-size:1.05rem; line-height:1.68; font-weight:300; }
 .limits{ margin-top:3.2rem; padding:1.6rem 1.8rem; border-radius:20px; background:var(--panel); border:1px solid var(--line); }
-.limits p{ color:var(--ink-2); line-height:1.7; font-weight:300; margin:.5rem 0; }
+.limits p{ color:var(--ink-2); line-height:1.7; font-weight:300; margin:.5rem 0; font-size:1.1rem; }
 .facts{ display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; margin-top:1.1rem; padding-top:1.1rem; border-top:1px solid var(--line); }
-.facts div span{ display:block; font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+.facts div span{ display:block; font-size:.74rem; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:600; }
 .facts div b{ display:block; font-size:1.5rem; font-weight:600; letter-spacing:-.03em; margin-top:.25rem; }
-.foot{ margin:2.4rem 0 .5rem; color:#6d6d7a; font-size:.82rem; line-height:1.6; }
+.foot{ margin:2.4rem 0 .5rem; color:#6d6d7a; font-size:.92rem; line-height:1.65; }
 
 @media (max-width:760px){
   .how, .facts{ grid-template-columns:1fr; }
@@ -640,7 +643,6 @@ def normalize_factchecks(raw):
     return items
 
 
-# ---- cached wrappers so the same claim isn't re-searched/re-billed repeatedly ----
 @st.cache_data(show_spinner=False, ttl=3600)
 def cached_factcheck(claim):
     import factcheck
@@ -702,7 +704,6 @@ def run_checks(text, url, use_lime, n_words, n_samples, use_evidence, recent_onl
     return out
 
 
-# ---------- render: the main verdict (always shown first) ----------
 def render_verdict_card(verdict):
     cls = VERDICT_CSS_CLASS.get(verdict["label"], "unverified")
     md(f"""
@@ -712,6 +713,28 @@ def render_verdict_card(verdict):
     <p class="verdict-why">{html.escape(verdict["why"])}</p>
     </div>
     """)
+
+
+def render_evidence(news):
+    md('<div class="panel-title">Web evidence</div>')
+    if news["status"] == "error":
+        md('<div class="empty">The web search did not respond. Try again in a moment.</div>')
+        return
+    items = news["items"]
+    if not items:
+        md('<div class="empty">No matching web coverage was found. This does not mean the claim is false — '
+           'it may be too new, too local, or not indexed yet.</div>')
+        return
+    icon = {"SUPPORTS": "✅", "CONTRADICTS": "❌", "UNCLEAR": "➖"}
+    trust_word = {"HIGH": "Reliable source", "LOW": "Unreliable source"}
+    rows = []
+    for it in items:
+        link = (f'<a href="{html.escape(it["url"])}" target="_blank" rel="noopener noreferrer">'
+                f'{html.escape(it["title"])}</a>' if it["url"] else html.escape(it["title"]))
+        trust = trust_word.get(it["trust"], "Not in our list")
+        rows.append(f'<div class="ev-item">{icon[it["stance"]]} <b>{html.escape(it["source"])}</b> '
+                    f'<span class="trust-tag {it["trust"]}">({trust})</span> — {link}</div>')
+    md("".join(rows))
 
 
 def render_factchecks(fc):
@@ -739,28 +762,6 @@ def render_factchecks(fc):
     md("".join(rows))
 
 
-def render_evidence(news):
-    md('<div class="panel-title">Web evidence</div>')
-    if news["status"] == "error":
-        md('<div class="empty">The web search did not respond. Try again in a moment.</div>')
-        return
-    items = news["items"]
-    if not items:
-        md('<div class="empty">No matching web coverage was found. This does not mean the claim is false — '
-           'it may be too new, too local, or not indexed yet.</div>')
-        return
-    icon = {"SUPPORTS": "✅", "CONTRADICTS": "❌", "UNCLEAR": "➖"}
-    trust_word = {"HIGH": "Reliable source", "LOW": "Unreliable source"}
-    rows = []
-    for it in items:
-        link = (f'<a href="{html.escape(it["url"])}" target="_blank" rel="noopener noreferrer">'
-                f'{html.escape(it["title"])}</a>' if it["url"] else html.escape(it["title"]))
-        trust = trust_word.get(it["trust"], "Not in our list")
-        rows.append(f'<div class="ev-item">{icon[it["stance"]]} <b>{html.escape(it["source"])}</b> '
-                    f'<span class="trust-tag {it["trust"]}">({trust})</span> — {link}</div>')
-    md("".join(rows))
-
-
 def render_source(cred, url):
     md('<div class="panel-title">Source credibility</div>')
     if not url:
@@ -774,7 +775,7 @@ def render_source(cred, url):
     md(f"""
     <div class="src-domain">{html.escape(cred["domain"])}</div>
     <div class="src-rating {cls}">{word}</div>
-    <p style="color:var(--ink-2);font-weight:300;line-height:1.6;margin:0">{html.escape(cred["note"])}</p>
+    <p style="color:var(--ink-2);font-weight:300;line-height:1.65;font-size:1.05rem;margin:0">{html.escape(cred["note"])}</p>
     """)
 
 
@@ -877,24 +878,31 @@ with st.container(key="app"):
             r["news"]["items"] if r["news"]["status"] == "ok" else [],
             r["fc"]["items"] if r["fc"]["status"] == "ok" else [],
         )
+        # 1. Final verdict
         render_verdict_card(verdict)
 
         if r["news"]["status"] == "off":
             md('<div class="empty" style="margin-top:.9rem">Web evidence was switched off for this check. '
                'Turn it on in Settings for a real verdict.</div>')
         else:
-            md('<div class="panel">')
-            render_factchecks(r["fc"])
-            md('</div>')
+            # 2. Web evidence
             md('<div class="panel">')
             render_evidence(r["news"])
             md('</div>')
+            # 3. Published fact-checks
+            md('<div class="panel">')
+            render_factchecks(r["fc"])
+            md('</div>')
+            # Source credibility (kept with the other evidence panels)
             md('<div class="panel">')
             render_source(r["cred"], r["url"])
             md('</div>')
 
-        with st.expander("🔎 Writing-style signal (weak — not used in the verdict above)"):
-            render_style_signal(r, n_words)
+        # 4. Writing-style signal - always visible, no dropdown
+        md('<div class="panel">')
+        md('<div class="panel-title">Writing-style signal<span class="weak-tag">weak signal — not used in the verdict above</span></div>')
+        render_style_signal(r, n_words)
+        md('</div>')
 
     # ---------- how it works + limitations ----------
     isot, liar = STATS[MODEL]
