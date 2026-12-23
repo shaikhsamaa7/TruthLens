@@ -2,7 +2,7 @@ import streamlit as st
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Prata&display=swap');
 
 :root {
     --bg1: #0b0720;
@@ -17,6 +17,7 @@ CSS = """
     --amber: #fbbf24;
     --text: #ece8ff;
     --muted: #a59fc4;
+    --font-serif: 'Prata', Georgia, serif;
 }
 
 html, body, [class*="css"], .stApp, .stMarkdown, button, textarea, input {
@@ -57,9 +58,10 @@ header[data-testid="stHeader"] { background: transparent; }
 }
 .tl-hero h1 {
     margin: 8px 0 0;
+    font-family: var(--font-serif);
     font-size: 2.6rem;
-    font-weight: 800;
-    letter-spacing: 1px;
+    font-weight: 400;
+    letter-spacing: 0.5px;
     background: linear-gradient(90deg, var(--cyan), var(--violet), var(--pink));
     -webkit-background-clip: text;
     background-clip: text;
