@@ -34,7 +34,7 @@ st.set_page_config(page_title="TruthLens", page_icon="🔎", layout="wide",
                    initial_sidebar_state="collapsed")
 
 # ======================================================================
-# HERO (globe video unchanged; heading now a serif italic)
+# HERO (globe video unchanged; heading is a serif italic)
 # ======================================================================
 HERO_HEIGHT = 760
 
@@ -408,7 +408,7 @@ def show_html(markup, height):
 
 
 # ======================================================================
-# PAGE STYLE - body font sizes increased, panel order now controlled below
+# PAGE STYLE
 # ======================================================================
 STYLE = """
 <style>
@@ -472,6 +472,14 @@ button[data-testid="stBaseButton-primary"]:hover{ background:#fff; color:#050505
 [data-testid="stExpander"]{ border:1px solid var(--line); border-radius:18px; background:var(--panel); }
 [data-testid="stExpander"] summary{ color:var(--ink-2); font-weight:500; font-size:1.02rem; }
 
+/* Native containers (used instead of raw HTML divs so Streamlit widgets can live inside them) */
+div[data-testid="stVerticalBlockBorderWrapper"]{
+  background:var(--panel)!important;
+  border:1px solid var(--line)!important;
+  border-radius:18px!important;
+  padding:1.3rem 1.5rem!important;
+}
+
 @keyframes rise{ from{ opacity:0; transform:translateY(14px);} to{ opacity:1; transform:none;} }
 @keyframes fill{ to{ stroke-dashoffset:var(--off); } }
 @keyframes count{ to{ --num:var(--target); } }
@@ -495,8 +503,7 @@ button[data-testid="stBaseButton-primary"]:hover{ background:#fff; color:#050505
 .verdict-card.unverified .verdict-label{ color:#c9c9d4; }
 .verdict-why{ color:var(--ink-2); font-weight:300; line-height:1.7; margin:0; font-size:1.15rem; max-width:62ch; }
 
-/* ---------- stacked evidence panels ---------- */
-.panel{ padding:1.4rem 1.6rem; border-radius:18px; background:var(--panel); border:1px solid var(--line); margin-top:.9rem; }
+/* ---------- panel titles (used inside native containers) ---------- */
 .panel-title{ font-size:1.05rem; font-weight:600; color:var(--ink-2); margin-bottom:.8rem; letter-spacing:-.01em; }
 .weak-tag{ display:inline-block; margin-left:.6rem; font-size:.74rem; letter-spacing:.08em; text-transform:uppercase;
   color:var(--muted); font-weight:500; vertical-align:middle; }
@@ -515,7 +522,7 @@ button[data-testid="stBaseButton-primary"]:hover{ background:#fff; color:#050505
 .src-rating{ font-size:1.9rem; font-weight:500; letter-spacing:-.03em; margin:.3rem 0 .5rem; }
 .src-rating.good{ color:var(--real); } .src-rating.bad{ color:var(--fake); } .src-rating.mid{ color:var(--warn); }
 
-/* ---------- writing-style card (always visible, demoted visually not functionally) ---------- */
+/* ---------- writing-style card ---------- */
 .result{ display:grid; grid-template-columns:140px 1fr; gap:1.6rem; align-items:center; padding:1.4rem 1.6rem;
   border-radius:18px; background:var(--panel-2); border:1px solid var(--line); margin-top:.9rem; }
 .dial{ position:relative; width:120px; height:120px; }
@@ -886,23 +893,19 @@ with st.container(key="app"):
                'Turn it on in Settings for a real verdict.</div>')
         else:
             # 2. Web evidence
-            md('<div class="panel">')
-            render_evidence(r["news"])
-            md('</div>')
+            with st.container(border=True):
+                render_evidence(r["news"])
             # 3. Published fact-checks
-            md('<div class="panel">')
-            render_factchecks(r["fc"])
-            md('</div>')
-            # Source credibility (kept with the other evidence panels)
-            md('<div class="panel">')
-            render_source(r["cred"], r["url"])
-            md('</div>')
+            with st.container(border=True):
+                render_factchecks(r["fc"])
+            # Source credibility
+            with st.container(border=True):
+                render_source(r["cred"], r["url"])
 
         # 4. Writing-style signal - always visible, no dropdown
-        md('<div class="panel">')
-        md('<div class="panel-title">Writing-style signal<span class="weak-tag">weak signal — not used in the verdict above</span></div>')
-        render_style_signal(r, n_words)
-        md('</div>')
+        with st.container(border=True):
+            md('<div class="panel-title">Writing-style signal<span class="weak-tag">weak signal — not used in the verdict above</span></div>')
+            render_style_signal(r, n_words)
 
     # ---------- how it works + limitations ----------
     isot, liar = STATS[MODEL]
