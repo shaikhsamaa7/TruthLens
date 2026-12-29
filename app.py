@@ -433,6 +433,13 @@ iframe{ border:0; display:block; width:100%; }
 .st-key-app{ max-width:1040px; margin:0 auto; padding:4rem 1.5rem 3rem; }
 a:focus-visible, button:focus-visible{ outline:2px solid var(--accent); outline-offset:3px; }
 
+div[data-testid="stVerticalBlockBorderWrapper"]{
+  background:var(--panel)!important;
+  border:1px solid var(--line)!important;
+  border-radius:18px!important;
+  padding:1.3rem 1.5rem!important;
+}
+
 .eyebrow{ font-size:.74rem; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); font-weight:600; }
 .h2{ font-size:clamp(1.8rem,3.4vw,2.6rem); font-weight:500; letter-spacing:-.03em; line-height:1.08; margin:.5rem 0 .6rem; }
 .lede{ color:var(--muted); font-weight:300; font-size:1.15rem; line-height:1.75; max-width:58ch; margin:0 0 1rem; }
@@ -886,23 +893,19 @@ with st.container(key="app"):
                'Turn it on in Settings for a real verdict.</div>')
         else:
             # 2. Web evidence
-            md('<div class="panel">')
-            render_evidence(r["news"])
-            md('</div>')
+            with st.container(border=True):
+                render_evidence(r["news"])
             # 3. Published fact-checks
-            md('<div class="panel">')
-            render_factchecks(r["fc"])
-            md('</div>')
+            with st.container(border=True):
+                render_factchecks(r["fc"])
             # Source credibility (kept with the other evidence panels)
-            md('<div class="panel">')
-            render_source(r["cred"], r["url"])
-            md('</div>')
+            with st.container(border=True):
+                render_source(r["cred"], r["url"])
 
         # 4. Writing-style signal - always visible, no dropdown
-        md('<div class="panel">')
-        md('<div class="panel-title">Writing-style signal<span class="weak-tag">weak signal — not used in the verdict above</span></div>')
-        render_style_signal(r, n_words)
-        md('</div>')
+        with st.container(border=True):
+            md('<div class="panel-title">Writing-style signal<span class="weak-tag">weak signal — not used in the verdict above</span></div>')
+            render_style_signal(r, n_words)
 
     # ---------- how it works + limitations ----------
     isot, liar = STATS[MODEL]
