@@ -1,6 +1,7 @@
 venv/
 .env
 .env.*
+.streamlit/secrets.toml
 data/
 models/
 __pycache__/
