@@ -12,6 +12,12 @@ HIGH = {
 LOW = {
     "theonion.com", "infowars.com", "naturalnews.com", "beforeitsnews.com",
     "worldnewsdailyreport.com", "yournewswire.com",
+    # Not news sources at all — code hosts, forums, and meme/parody pages
+    # should never register as corroborating evidence for a factual claim,
+    # however closely their text happens to match the claim.
+    "github.com", "gist.github.com", "stackoverflow.com", "reddit.com",
+    "quora.com", "pinterest.com", "meme.com", "knowyourmeme.com",
+    "9gag.com", "imgur.com",
 }
 
 
