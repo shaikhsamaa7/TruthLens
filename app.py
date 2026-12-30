@@ -574,6 +574,7 @@ EXAMPLES = {
 }
 
 VERDICT_CSS_CLASS = {
+    "TRUE": "true", "FALSE": "false",
     "LIKELY TRUE": "true", "LIKELY FALSE": "false",
     "MIXED / DISPUTED": "mixed", "UNVERIFIED": "unverified",
 }
