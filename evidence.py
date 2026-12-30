@@ -1,5 +1,6 @@
 import os
 import requests
+import streamlit as st
 import torch
 from dotenv import load_dotenv
 from sentence_transformers import SentenceTransformer, util
@@ -8,7 +9,19 @@ from transformers import AutoTokenizer, AutoModelForSequenceClassification
 from credibility import check_credibility
 
 load_dotenv()
-TAVILY_KEY = os.getenv("TAVILY_API_KEY")
+
+
+def get_secret(name):
+    val = os.getenv(name)
+    if val:
+        return val
+    try:
+        return st.secrets.get(name)
+    except Exception:
+        return None
+
+
+TAVILY_KEY = get_secret("TAVILY_API_KEY")
 
 _NLI = "cross-encoder/nli-distilroberta-base"
 _tok = AutoTokenizer.from_pretrained(_NLI)
