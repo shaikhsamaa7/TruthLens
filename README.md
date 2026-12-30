@@ -1,8 +1,8 @@
-# Fake News Detector
+# TruthLens — Evidence-First Misinformation Verification
 
-A multi-signal misinformation checker. The user pastes a news text or claim, and the system returns a **Real / Fake prediction with a confidence score**, a **word-level explanation (LIME)**, a **source credibility rating** and **existing fact-check results**.
+A multi-signal misinformation checker. Paste a news headline, claim, or forwarded message, and TruthLens returns a clear **Likely True / Likely False** verdict backed by real sources — not a single AI model's guess.
 
-> **Note:** The classifier learns the *writing style* of its training sources. It is **not** a truth oracle. Results should be read together with the fact-check and credibility signals. See [Limitations](#limitations).
+> **How it decides:** Published fact-checks and credibility-weighted web evidence decide the verdict. An AI writing-style model is shown as a separate, clearly labeled signal and never drives the verdict on its own. See [Limitations](#limitations).
 
 ---
 
@@ -10,11 +10,11 @@ A multi-signal misinformation checker. The user pastes a news text or claim, and
 
 1. [Features](#features)
 2. [System Architecture](#system-architecture)
-3. [Models and Results](#models-and-results)
-4. [Project Structure](#project-structure)
-5. [Installation](#installation)
-6. [Usage](#usage)
-7. [Team and Branching Workflow](#team-and-branching-workflow)
+3. [Verdict Logic](#verdict-logic)
+4. [Models and Results](#models-and-results)
+5. [Project Structure](#project-structure)
+6. [Installation](#installation)
+7. [Usage](#usage)
 8. [Limitations](#limitations)
 9. [Future Work](#future-work)
 
@@ -22,23 +22,29 @@ A multi-signal misinformation checker. The user pastes a news text or claim, and
 
 ## Features
 
-- **Style-based classification:** DistilBERT classifier returns REAL or FAKE with a confidence score.
-- **Explainability:** LIME highlights the words that pushed the prediction toward FAKE or REAL.
-- **Fact-check lookup:** Queries the Google Fact Check Tools API for claims already reviewed by fact-checkers, with ratings and source links.
-- **Source credibility:** Rates the domain of a given URL against a curated list of reliable and unreliable sources.
-- **Modular predictor interface:** The app depends only on `predict()` and `predict_proba()`, so the model can be swapped without changing the app.
+- **Evidence-first verdict engine:** Cross-checks published fact-checks and credibility-weighted web evidence to classify a claim as Likely True, Likely False, Mixed/Disputed, or Unverified.
+- **Published fact-check lookup:** Queries the Google Fact Check Tools API for claims already reviewed, with publisher names, ratings, and direct source links.
+- **Credibility-weighted web evidence:** Searches the live web (Tavily API), measures how closely each result matches the claim, and weighs every source by domain reliability — unrated or low-trust sources can never tip a verdict on their own.
+- **Source credibility scoring:** Rates any linked article's domain against a curated list of reliable and unreliable sources.
+- **Writing-style indicator with LIME:** A fine-tuned DistilBERT model scores the text's style and highlights the exact words behind that score — shown as a transparent, secondary signal, separate from the verdict.
+- **Cached, cost-aware architecture:** Repeated queries are cached for an hour to cut latency and protect against API rate limits.
+- **Modular predictor interface:** The app depends only on `predict()` and `predict_proba()`, so the underlying model can be swapped without touching the app.
 
 ## System Architecture
 
 ```
 User input (text / claim / URL)
         │
-        ├──► predictor_bert.py ──► Label + confidence   (DistilBERT, style-based)
-        │         └──► LIME ─────► Word-level explanation
-        ├──► factcheck.py ───────► Existing fact-checks (Google Fact Check API)
-        ├──► credibility.py ─────► Domain trust rating
+        ├──► factcheck.py ───────► Published fact-checks (Google Fact Check API)
+        ├──► evidence.py ────────► Live web search, similarity + stance scoring (Tavily)
+        ├──► credibility.py ─────► Domain trust rating (HIGH / LOW / unrated)
+        │         └──► verdict.py ──► Combined Likely True / False / Unverified
         │
-        └──► app.py ─────────────► Combined result card
+        ├──► predictor_bert.py ──► Writing-style label + confidence (secondary signal)
+        │         └──► LIME ─────► Word-level explanation
+        │
+        └──► app.py ─────────────► Streamlit interface — verdict shown first,
+                                    evidence panels, style signal shown separately
 ```
 
 The app interacts with the model through one interface:
@@ -47,8 +53,18 @@ The app interacts with the model through one interface:
 from predictor_bert import predict, predict_proba
 
 result = predict("Some news text")
-# {'label': 'FAKE', 'confidence': 0.97, ...}
+# {'label': 'FAKE', 'confidence': 0.97, 'probs': {...}}
 ```
+
+## Verdict Logic
+
+`verdict.py` decides the outcome in priority order:
+
+1. **Published fact-checks**, if any exist — these outrank every other signal.
+2. **Credibility-weighted web evidence** — requires at least one genuinely reliable (HIGH-trust) source on a side before committing to Likely True or Likely False. Unrated sources (forums, blogs, code repositories, meme/parody pages) are shown in the Web Evidence panel for reference, but can never produce a verdict by themselves, however many of them appear.
+3. **Unverified** — returned honestly when no fact-check and no sufficiently credible evidence is found either way.
+
+The writing-style model's score is never an input to this logic — it is computed and displayed separately.
 
 ## Models and Results
 
@@ -74,24 +90,24 @@ result = predict("Some news text")
 | **DistilBERT** | **54.2%** (F1 = 0.59) |
 | *Majority-class baseline* | *56.2%* |
 
-**Key finding:** No model beats the majority-class baseline on LIAR. The classifiers learn stylistic patterns of the training sources rather than the truthfulness of claims. DistilBERT generalises best (F1 of 0.59 against 0.07 to 0.48 for the other models), but text-only classification does not transfer across domains. This is the reason the system adds fact-check and credibility signals.
-
-Full results and plots are in `results/` (for example `results/final_comparison.png`).
+**Why evidence comes first:** A single text classifier can only judge how a claim is written, not whether it's true — the gap above is exactly why TruthLens combines fact-checks and credibility-weighted evidence instead of relying on the model alone. Full results and plots are in `results/` (for example `results/final_comparison.png`).
 
 ## Project Structure
 
 ```
 .
-├── app.py                  # Web application (UI and signal combination)
-├── credibility.py          # Domain credibility scoring
-├── factcheck.py            # Google Fact Check Tools API client
-├── predictor.py            # Baseline model interface (TF-IDF models)
-├── predictor_bert.py       # DistilBERT interface: predict(), predict_proba()
-├── train_baseline.py       # Trains the baseline models
-├── evaluate_baseline.py    # Baseline evaluation and graphs
-├── make_final_table.py     # Final comparison table and plot
-├── results/                # Metrics, tables, figures
-├── models/                 # Trained models (NOT in git, see Installation)
+├── app.py                  # Streamlit interface: verdict card, evidence panels, style signal
+├── verdict.py               # Combines fact-checks + weighted evidence into one verdict
+├── evidence.py              # Live web search, similarity matching, stance scoring (Tavily)
+├── factcheck.py             # Google Fact Check Tools API client
+├── credibility.py           # Domain credibility scoring (HIGH / LOW / unrated)
+├── predictor.py              # Baseline model interface (TF-IDF models)
+├── predictor_bert.py        # DistilBERT interface: predict(), predict_proba()
+├── train_baseline.py        # Trains the baseline models
+├── evaluate_baseline.py     # Baseline evaluation and graphs
+├── make_final_table.py      # Final comparison table and plot
+├── results/                  # Metrics, tables, figures
+├── models/                   # Local model cache (optional, NOT in git — see Installation)
 ├── requirements.txt
 └── README.md
 ```
@@ -114,19 +130,16 @@ venv\Scripts\activate          # Windows
 pip install -r requirements.txt
 ```
 
-**4. Download the trained model.** The model is too large for GitHub. Download `distilbert_fakenews` from [PASTE DRIVE LINK] and place it at:
+**4. Model weights.** By default, `predictor_bert.py` loads the fine-tuned DistilBERT model from Hugging Face Hub (`your-username/truthlens-distilbert`). For local development, you can instead place the model folder at `models/distilbert_fakenews/` and it will be used automatically instead.
 
-```
-models/distilbert_fakenews/
-```
-
-**5. Set the API key.** Create a `.env` file in the project root (never commit it):
+**5. Set your API keys.** Create a `.env` file in the project root (never commit it):
 
 ```
 GOOGLE_FACTCHECK_API_KEY=your_key_here
+TAVILY_API_KEY=your_key_here
 ```
 
-You can get a key from the Google Fact Check Tools API in Google Cloud Console.
+Get a Fact Check key from the Google Fact Check Tools API in Google Cloud Console, and a Tavily key from tavily.com (free tier available).
 
 ## Usage
 
@@ -134,37 +147,29 @@ You can get a key from the Google Fact Check Tools API in Google Cloud Console.
 streamlit run app.py
 ```
 
-Open the local URL shown in the terminal, paste a news text or claim, and click **Analyze**.
+Open the local URL shown in the terminal, paste a headline or claim (and optionally a source link), and click **Check this text**. The verdict card appears first, followed by the web evidence, fact-check results, source credibility, and the writing-style signal.
 
-For LIME explanations the app uses `num_samples=200`, which keeps response time reasonable with the DistilBERT model.
-
-## Team and Branching Workflow
-
-| Role | Responsibility | Branch | Files |
-|---|---|---|---|
-| Person A: ML | Data, training, evaluation, predictor interface | `ml-track` | `train_baseline.py`, `evaluate_baseline.py`, `make_final_table.py`, `predictor*.py`, `results/` |
-| Person B: App | UI, LIME display, credibility, fact-check, deployment | `app-track` | `app.py`, `credibility.py`, `factcheck.py`, `README.md` |
-
-Each member edits only their own files. Work is merged into `main` through pull requests, one at a time, after merging `origin/main` into the feature branch.
+For LIME explanations the app uses `num_samples=200` by default, which keeps response time reasonable with the DistilBERT model.
 
 ## Limitations
 
-- **Style, not truth:** The model scores 95% to 99% on ISOT but only 54.2% on LIAR, which is below the 56.2% majority-class baseline. A true headline written in a sensational style may be labelled FAKE, and a false claim written in a neutral style may be labelled REAL.
-- **Domain shift:** Training data is long-form news from specific sources. Short claims, opinions, satire and non-political topics are poorly covered.
-- **Fact-check coverage:** The Google Fact Check API only returns claims that a fact-checker has already reviewed. No result does **not** mean a claim is true.
-- **Credibility list:** Domain ratings come from a small curated list and are not exhaustive.
+- **Evidence availability:** A claim with no fact-check and no credible web coverage returns Unverified — this reflects the available evidence, not a system failure.
+- **Credibility list:** Domain ratings come from a small, manually curated list and are not exhaustive; an unlisted domain is treated as unrated, not untrustworthy.
+- **Fact-check coverage:** The Google Fact Check API only returns claims a fact-checker has already reviewed. No result does not mean a claim is true.
+- **Style model, not truth:** The DistilBERT classifier scores 95–99% on ISOT but only 54.2% on LIAR, learning writing style rather than truthfulness — this is exactly why it is kept separate from the verdict.
 - **Language:** English text only.
-- **Latency:** DistilBERT with LIME is slower than the baseline models.
+- **Latency:** DistilBERT with LIME and live web search is slower than the baseline models alone.
 
 ## Future Work
 
-- Retrieve live web evidence for a claim and compare it with the claim using natural language inference (supports / refutes / not enough info).
-- Fine-tune on a mix of ISOT and LIAR to improve performance on short claims.
-- Expand the credibility database and add multilingual support.
-- Deploy the model on Hugging Face Hub and the app on Streamlit Community Cloud or Hugging Face Spaces.
+- Expand the credibility database (reliable, low-trust, and non-news domain categories) using a larger, sourced reference list.
+- Read full linked articles for evidence matching instead of short search snippets.
+- Fine-tune the style model on a mix of ISOT and LIAR to improve performance on short claims.
+- Add Hindi and Marathi support for the primary channel misinformation spreads through in India.
+- Deploy the app on Streamlit Community Cloud or Hugging Face Spaces, with the model served from Hugging Face Hub.
 
 ## Acknowledgements
 
 - ISOT Fake News Dataset (University of Victoria)
 - LIAR dataset (Wang, 2017)
-- Hugging Face Transformers, LIME, Google Fact Check Tools API
+- Hugging Face Transformers, LIME, Google Fact Check Tools API, Tavily Search API
