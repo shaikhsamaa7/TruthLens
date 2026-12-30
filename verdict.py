@@ -1,15 +1,17 @@
 """Combines fact-checks and web evidence into ONE main verdict.
-The writing-style model is deliberately NOT an input here — see app.py.
+The writing-style model is deliberately NOT an input here - see app.py.
 """
 
 # How much one domain's stance counts, based on its credibility rating.
-# Unreliable domains contribute nothing: a hoax repeated on five spam
-# sites must never look "corroborated".
-_DOMAIN_WEIGHT = {"HIGH": 1.5, "LOW": 0.0, "": 0.5}  # "" = unknown/unrated
+# Unknown and low-trust domains contribute ZERO toward a confident verdict -
+# a pile of unrated sources (forums, code repos, memes, random blogs) must
+# never be enough to call a claim true or false on their own, no matter how
+# many of them turn up.
+_DOMAIN_WEIGHT = {"HIGH": 1.5, "LOW": 0.0, "": 0.0}
 
 
 def _weight(trust):
-    return _DOMAIN_WEIGHT.get(trust, 0.5)
+    return _DOMAIN_WEIGHT.get(trust, 0.0)
 
 
 def compute_verdict(news_items, fc_items):
@@ -19,9 +21,6 @@ def compute_verdict(news_items, fc_items):
                 'trust' (HIGH/LOW/'').
     fc_items:   list from app.py's normalize_factchecks() - each has
                 'publisher', 'stance' (SUPPORTS/CONTRADICTS/UNCLEAR).
-
-    Returns: {'label', 'why', 'counts'} - never invents a number that
-    looks like statistical confidence, because we have not calibrated one.
     """
     news_items = news_items or []
     fc_items = fc_items or []
@@ -54,15 +53,13 @@ def compute_verdict(news_items, fc_items):
                        "ev_support": 0, "ev_contra": 0},
         }
 
-    # ---- 2. No fact-check exists yet: fall back to weighted web evidence ----
-    # Deduplicate by domain first, so one outlet syndicated across five
-    # mirror sites doesn't count as five sources.
+    # ---- 2. No fact-check exists yet: fall back to credibility-weighted web evidence ----
     sup_domains, con_domains = {}, {}
     for it in news_items:
         d = it.get("source") or it.get("url", "")
         w = _weight(it.get("trust", ""))
         if w <= 0 or not d:
-            continue
+            continue  # unrated / low-trust sources never enter the scoring at all
         if it["stance"] == "SUPPORTS":
             sup_domains[d] = max(sup_domains.get(d, 0), w)
         elif it["stance"] == "CONTRADICTS":
@@ -70,30 +67,28 @@ def compute_verdict(news_items, fc_items):
 
     sup_score, con_score = sum(sup_domains.values()), sum(con_domains.values())
     sup_n, con_n = len(sup_domains), len(con_domains)
-    sup_has_high = any(w >= 1.5 for w in sup_domains.values())
-    con_has_high = any(w >= 1.5 for w in con_domains.values())
-
     counts = {"fc_support": 0, "fc_contra": 0, "ev_support": sup_n, "ev_contra": con_n}
 
-    # Require BOTH a decent weighted score AND at least 2 distinct sources,
-    # so a single blog post can never flip the verdict on its own.
-    if sup_score >= 2.0 and sup_n >= 2 and (sup_score - con_score) >= 1.0:
-        extra = ", including at least one widely trusted outlet" if sup_has_high else ""
+    # A confident verdict REQUIRES at least one genuinely credible (HIGH-trust)
+    # source on that side. Unrated sources are shown in the Web Evidence list
+    # for reference, but can never tip the verdict by themselves.
+    if sup_n >= 1 and (sup_score - con_score) >= 1.0:
         return {"label": "LIKELY TRUE",
-                "why": f"Reported by {sup_n} independent sources{extra}.", "counts": counts}
+                "why": f"Reported by {sup_n} independent, reliable source{'s' if sup_n > 1 else ''}.",
+                "counts": counts}
 
-    if con_score >= 2.0 and con_n >= 2 and (con_score - sup_score) >= 1.0:
-        extra = ", including at least one widely trusted outlet" if con_has_high else ""
+    if con_n >= 1 and (con_score - sup_score) >= 1.0:
         return {"label": "LIKELY FALSE",
-                "why": f"Contradicted by {con_n} independent sources{extra}.", "counts": counts}
+                "why": f"Contradicted by {con_n} independent, reliable source{'s' if con_n > 1 else ''}.",
+                "counts": counts}
 
-    if sup_n and con_n and abs(sup_score - con_score) < 1.0:
+    if sup_n and con_n:
         return {"label": "MIXED / DISPUTED",
-                "why": "The sources we found disagree with each other on this claim.",
+                "why": "The reliable sources we found disagree with each other on this claim.",
                 "counts": counts}
 
     return {"label": "UNVERIFIED",
-            "why": ("Not enough independent, reliable evidence was found either way. "
-                    "This does not mean the claim is true or false — only that we "
-                    "could not confirm it."),
+            "why": ("No fact-check or reliable, independent source could confirm or deny this "
+                    "claim. Unrated sources are shown below for reference, but cannot produce "
+                    "a verdict on their own."),
             "counts": counts}
