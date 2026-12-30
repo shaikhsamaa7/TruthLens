@@ -1,6 +1,8 @@
-streamlit
+--extra-index-url https://download.pytorch.org/whl/cpu
 torch
+streamlit
 transformers
+sentence-transformers
 lime
 numpy
 pandas
@@ -8,6 +10,4 @@ scikit-learn
 joblib
 requests
 python-dotenv
-matplotlib
-seaborn
 ddgs
