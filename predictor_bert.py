@@ -3,7 +3,7 @@ import numpy as np
 import torch
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
-_REPO = os.getenv("MODEL_REPO", "your-username/truthlens-distilbert")
+_REPO = os.getenv("MODEL_REPO", "shaikhsamaa7/truthlens-distilbert")
 _LOCAL = "models/distilbert_fakenews"
 _PATH = _LOCAL if os.path.isdir(_LOCAL) else _REPO
 
