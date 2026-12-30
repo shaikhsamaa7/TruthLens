@@ -1,9 +1,22 @@
 import os
 import requests
+import streamlit as st
 from dotenv import load_dotenv
 
 load_dotenv()
-API_KEY = os.getenv("GOOGLE_FACTCHECK_API_KEY")
+
+
+def get_secret(name):
+    val = os.getenv(name)
+    if val:
+        return val
+    try:
+        return st.secrets.get(name)
+    except Exception:
+        return None
+
+
+API_KEY = get_secret("GOOGLE_FACTCHECK_API_KEY")
 URL = "https://factchecktools.googleapis.com/v1alpha1/claims:search"
 
 
