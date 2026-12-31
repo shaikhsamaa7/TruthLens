@@ -35,15 +35,10 @@ check(
 
 # ---------------------------------------------------------------------
 # 2. THE REGRESSION TEST FOR THE ACTUAL BUG FOUND IN THE SCREENSHOT.
-#    "SHOCKING: Doctors hate this one trick that cures everything
-#    overnight!" matched github.com, meme.com, drsimpson.com and
-#    lindushealth.com - all "Not in our list" (unrated) - and the old
-#    weighting let 4 unrated sources add up to a confident LIKELY TRUE.
-#    This must never happen again, no matter how many unrated sources
-#    pile up on one side.
+#    Unrated sources must never pile up into a confident verdict.
 # ---------------------------------------------------------------------
 check(
-    "Four unrated sources all 'supporting' a clickbait phrase -> must NOT be LIKELY TRUE",
+    "Four unrated sources all 'supporting' a clickbait phrase -> UNVERIFIED",
     news_items=[
         {"source": "github.com", "stance": "SUPPORTS", "trust": ""},
         {"source": "meme.com", "stance": "SUPPORTS", "trust": ""},
@@ -59,7 +54,7 @@ check(
 #    same way - piling on fake news sites must never prove a claim true.
 # ---------------------------------------------------------------------
 check(
-    "Five known-unreliable sources all supporting -> must NOT be LIKELY TRUE",
+    "Five known-unreliable sources all supporting -> UNVERIFIED",
     news_items=[
         {"source": "theonion.com", "stance": "SUPPORTS", "trust": "LOW"},
         {"source": "infowars.com", "stance": "SUPPORTS", "trust": "LOW"},
@@ -72,8 +67,8 @@ check(
 )
 
 # ---------------------------------------------------------------------
-# 4. A single genuinely credible source SHOULD be enough to commit.
-#    This confirms the fix isn't overcorrected into never saying anything.
+# 4. Single HIGH-trust source -> LIKELY TRUE / LIKELY FALSE;
+#    2+ uncontradicted HIGH-trust sources -> TRUE / FALSE.
 # ---------------------------------------------------------------------
 check(
     "One HIGH-trust source supporting, no contradiction -> LIKELY TRUE",
@@ -85,12 +80,32 @@ check(
 )
 
 check(
+    "Two HIGH-trust sources supporting, no contradiction -> TRUE",
+    news_items=[
+        {"source": "reuters.com", "stance": "SUPPORTS", "trust": "HIGH"},
+        {"source": "apnews.com", "stance": "SUPPORTS", "trust": "HIGH"},
+    ],
+    fc_items=[],
+    expected_label="TRUE",
+)
+
+check(
     "One HIGH-trust source contradicting, no support -> LIKELY FALSE",
     news_items=[
         {"source": "bbc.com", "stance": "CONTRADICTS", "trust": "HIGH"},
     ],
     fc_items=[],
     expected_label="LIKELY FALSE",
+)
+
+check(
+    "Two HIGH-trust sources contradicting, no support -> FALSE",
+    news_items=[
+        {"source": "bbc.com", "stance": "CONTRADICTS", "trust": "HIGH"},
+        {"source": "reuters.com", "stance": "CONTRADICTS", "trust": "HIGH"},
+    ],
+    fc_items=[],
+    expected_label="FALSE",
 )
 
 # ---------------------------------------------------------------------
@@ -108,9 +123,10 @@ check(
 
 # ---------------------------------------------------------------------
 # 6. Fact-checks must outrank web evidence entirely, in both directions.
+#    1 publisher -> LIKELY TRUE/FALSE; 2+ publishers -> TRUE/FALSE.
 # ---------------------------------------------------------------------
 check(
-    "Fact-checker rates it false -> LIKELY FALSE, even with supporting web evidence",
+    "One fact-checker rates it false -> LIKELY FALSE, even with web support",
     news_items=[
         {"source": "somesite.com", "stance": "SUPPORTS", "trust": "HIGH"},
     ],
@@ -121,12 +137,32 @@ check(
 )
 
 check(
-    "Fact-checker rates it true -> LIKELY TRUE",
+    "Two fact-checkers rate it false -> FALSE",
+    news_items=[],
+    fc_items=[
+        {"publisher": "PolitiFact", "stance": "CONTRADICTS"},
+        {"publisher": "Snopes", "stance": "CONTRADICTS"},
+    ],
+    expected_label="FALSE",
+)
+
+check(
+    "One fact-checker rates it true -> LIKELY TRUE",
     news_items=[],
     fc_items=[
         {"publisher": "Snopes", "stance": "SUPPORTS"},
     ],
     expected_label="LIKELY TRUE",
+)
+
+check(
+    "Two fact-checkers rate it true -> TRUE",
+    news_items=[],
+    fc_items=[
+        {"publisher": "Snopes", "stance": "SUPPORTS"},
+        {"publisher": "Full Fact", "stance": "SUPPORTS"},
+    ],
+    expected_label="TRUE",
 )
 
 check(
@@ -140,11 +176,11 @@ check(
 )
 
 # ---------------------------------------------------------------------
-# 7. A mix of unrated noise plus one real credible source -> the
-#    credible source should still carry it, unaffected by the noise.
+# 7. A mix of unrated noise plus one real credible source -> still
+#    LIKELY TRUE (noise does not add up to TRUE).
 # ---------------------------------------------------------------------
 check(
-    "Three unrated sources + one HIGH-trust source, same side -> LIKELY TRUE",
+    "Three unrated sources + one HIGH-trust source -> LIKELY TRUE",
     news_items=[
         {"source": "randomblog.xyz", "stance": "SUPPORTS", "trust": ""},
         {"source": "forum.example", "stance": "SUPPORTS", "trust": ""},
