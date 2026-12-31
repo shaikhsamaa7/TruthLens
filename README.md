@@ -114,38 +114,49 @@ The writing-style model's score is never an input to this logic — it is comput
 
 ## Installation
 
-**Requirements:** Python 3.9 or later, `pip`, Git.
+**Requirements:** Python 3.10 or later, `pip`, and an internet connection. Git is needed to clone the repository. The app downloads its DistilBERT, natural-language-inference, and sentence-embedding model weights from Hugging Face the first time it runs, so the machine hosting it must be able to reach Hugging Face.
 
 ```bash
-# 1. Clone the repository
-git clone [REPO_URL]
-cd [REPO_FOLDER]
+# 1. Clone the repository and enter its folder
+git clone <REPO_URL>
+cd fake-news-detector
 
 # 2. Create and activate a virtual environment
 python -m venv venv
-venv\Scripts\activate          # Windows
-# source venv/bin/activate     # macOS / Linux
+venv\Scripts\activate          # Windows PowerShell
+# source venv/bin/activate      # macOS / Linux
 
 # 3. Install dependencies
 pip install -r requirements.txt
 ```
 
-**4. Model weights.** By default, `predictor_bert.py` loads the fine-tuned DistilBERT model from Hugging Face Hub (`your-username/truthlens-distilbert`). For local development, you can instead place the model folder at `models/distilbert_fakenews/` and it will be used automatically instead.
+**4. Model weights.** By default, `predictor_bert.py` downloads the fine-tuned DistilBERT model from Hugging Face Hub (`shaikhsamaa7/truthlens-distilbert`). Set `MODEL_REPO` if you use a different compatible model repository. For local development, you can place the model folder at `models/distilbert_fakenews/`; that local folder takes precedence. The evidence models are also downloaded from Hugging Face when the app starts.
 
-**5. Set your API keys.** Create a `.env` file in the project root (never commit it):
+**5. Optional API keys.** Create a `.env` file in the project root for local development (never commit it):
 
 ```
 GOOGLE_FACTCHECK_API_KEY=your_key_here
 TAVILY_API_KEY=your_key_here
 ```
 
-Get a Fact Check key from the Google Fact Check Tools API in Google Cloud Console, and a Tavily key from tavily.com (free tier available).
+Without `TAVILY_API_KEY`, the app uses DuckDuckGo search through the `ddgs` package. Without `GOOGLE_FACTCHECK_API_KEY`, published fact-check lookup is unavailable, while the rest of the app can still run. To use these features, get a Google Fact Check Tools API key in Google Cloud Console and/or a Tavily key from tavily.com.
+
+For Streamlit Community Cloud, add the keys you want to use in the app's **Settings → Secrets** as TOML values:
+
+```toml
+GOOGLE_FACTCHECK_API_KEY = "your_key_here"
+TAVILY_API_KEY = "your_key_here"
+```
+
+The app checks environment variables first, then Streamlit Secrets. For local Streamlit Secrets, you can use the same TOML in `.streamlit/secrets.toml`; that file is ignored by Git. `MODEL_REPO` is optional and defaults to the model repository listed above.
 
 ## Usage
 
 ```bash
 streamlit run app.py
 ```
+
+The app's runtime packages are listed in `requirements.txt`. The baseline evaluation scripts and final comparison table are separate from the deployed app; their plotting dependencies are not installed for app runtime.
 
 Open the local URL shown in the terminal, paste a headline or claim (and optionally a source link), and click **Check this text**. The verdict card appears first, followed by the web evidence, fact-check results, source credibility, and the writing-style signal.
 
